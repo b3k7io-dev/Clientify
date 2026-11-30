@@ -47,17 +47,26 @@ fun HistoryScreen(viewModel: HistoryViewModel = hiltViewModel()) {
         if (history.isEmpty()) {
             item {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)
+                    ) {
+                        Text(
+                            text = "📋",
+                            style = MaterialTheme.typography.displayMedium
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "История пуста",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextMuted
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Здесь будут сохранённые поиски",
+                            text = "Здесь будут сохранённые поиски.\nВыполните поиск на вкладке «Поиск».",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted
+                            color = TextMuted,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
                 }

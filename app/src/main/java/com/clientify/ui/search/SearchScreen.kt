@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +41,8 @@ fun SearchScreen(viewModel: SearchViewModel = hiltViewModel()) {
     ) {
         // Header
         item {
+            val context = LocalContext.current
+            val isOnline = remember { com.clientify.data.util.NetworkUtils.isOnline(context) }
             Column {
                 Text(
                     text = "Clientify",
@@ -52,6 +55,16 @@ fun SearchScreen(viewModel: SearchViewModel = hiltViewModel()) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextMuted
                 )
+                if (!isOnline) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp) {
+                        Text(
+                            text = "⚠️ Нет подключения к интернету",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
@@ -218,11 +231,19 @@ fun SearchScreen(viewModel: SearchViewModel = hiltViewModel()) {
 
                     state.error?.let { err ->
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = err,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = err,
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                TextButton(onClick = { viewModel.retry() }) {
+                                    Text("Повторить", color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
                     }
                 }
             }

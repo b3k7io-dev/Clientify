@@ -135,4 +135,8 @@ class SearchViewModel @Inject constructor(
     fun clearResults() {
         _uiState.value = _uiState.value.copy(results = emptyList(), stats = null)
     }
+
+    fun retry() {
+        search()
+    }
 }
