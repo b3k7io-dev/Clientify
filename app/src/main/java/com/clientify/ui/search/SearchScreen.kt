@@ -1,6 +1,8 @@
 package com.clientify.ui.search
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -181,7 +183,14 @@ fun SearchScreen(viewModel: SearchViewModel = hiltViewModel()) {
         itemsIndexed(state.results) { index, channel ->
             AnimatedVisibility(
                 visible = true,
-                enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 })
+                enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessLow)) +
+                        slideInVertically(
+                            initialOffsetY = { it },
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessLow
+                            )
+                        )
             ) {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column {

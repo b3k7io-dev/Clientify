@@ -3,9 +3,12 @@ package com.clientify.ui.contacts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +27,12 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddContact by remember { mutableStateOf(false) }
     var showAddTemplate by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        uri?.let { CsvExporter.writeCsv(androidx.compose.ui.platform.LocalContext.current, it, contacts) }
+    }
 
     Column(
         modifier = Modifier
@@ -48,7 +57,12 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
         }
 
         when (selectedTab) {
-            0 -> ContactsTab(contacts, { showAddContact = true }, { viewModel.deleteContact(it) })
+            0 -> ContactsTab(
+                contacts = contacts,
+                onAdd = { showAddContact = true },
+                onDelete = { viewModel.deleteContact(it) },
+                onExport = { exportLauncher.launch("clientify_contacts.csv") }
+            )
             1 -> TemplatesTab(templates, { showAddTemplate = true }, { viewModel.deleteTemplate(it) })
         }
     }
@@ -78,17 +92,29 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
 private fun ContactsTab(
     contacts: List<com.clientify.domain.model.Contact>,
     onAdd: () -> Unit,
-    onDelete: (com.clientify.domain.model.Contact) -> Unit
+    onDelete: (com.clientify.domain.model.Contact) -> Unit,
+    onExport: () -> Unit
 ) {
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(vertical = 8.dp)
     ) {
         item {
-            Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Добавить контакт")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onAdd, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Добавить")
+                }
+                OutlinedButton(
+                    onClick = onExport,
+                    modifier = Modifier.weight(1f),
+                    enabled = contacts.isNotEmpty()
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Экспорт CSV")
+                }
             }
         }
         if (contacts.isEmpty()) {
