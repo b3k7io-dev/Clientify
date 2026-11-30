@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
 import com.clientify.domain.model.Contact
+import com.clientify.domain.model.MessageTemplate
 import kotlinx.coroutines.flow.Flow
 
 @Dao
