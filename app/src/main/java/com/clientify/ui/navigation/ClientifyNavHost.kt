@@ -4,17 +4,20 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -27,10 +30,10 @@ import com.clientify.ui.search.SearchScreen
 import com.clientify.ui.settings.SettingsScreen
 
 sealed class Screen(val route: String, val title: String, val icon: ImageVector) {
-    data object Search : Screen("search", "Поиск", Icons.Default.Search)
-    data object History : Screen("history", "История", Icons.Default.History)
-    data object Contacts : Screen("contacts", "Контакты", Icons.Default.People)
-    data object Settings : Screen("settings", "Настройки", Icons.Default.Settings)
+    data object Search : Screen("search", "Поиск", Icons.Filled.Search)
+    data object History : Screen("history", "История", Icons.Filled.AccessTime)
+    data object Contacts : Screen("contacts", "Контакты", Icons.Filled.Group)
+    data object Settings : Screen("settings", "Настройки", Icons.Filled.Settings)
 }
 
 val bottomNavItems = listOf(Screen.Search, Screen.History, Screen.Contacts, Screen.Settings)
@@ -40,7 +43,7 @@ fun ClientifyNavHost(navController: NavHostController = rememberNavController())
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    androidx.compose.material3.Scaffold(
+    Scaffold(
         bottomBar = {
             NavigationBar(
                 containerColor = androidx.compose.ui.graphics.Color(0xFF0A0A0F),
@@ -66,16 +69,12 @@ fun ClientifyNavHost(navController: NavHostController = rememberNavController())
         NavHost(
             navController = navController,
             startDestination = Screen.Search.route,
-            modifier = androidx.compose.foundation.layout.padding(paddingValues),
+            modifier = Modifier.padding(paddingValues),
             enterTransition = {
-                fadeIn(animationSpec = tween(300)) + AnimatedContentTransitionScope.slideIntoContainer(
-                    AnimatedContentTransitionScope.SlideDirection.Start, tween(300)
-                )
+                fadeIn(animationSpec = tween(300))
             },
             exitTransition = {
-                fadeOut(animationSpec = tween(300)) + AnimatedContentTransitionScope.slideOutOfContainer(
-                    AnimatedContentTransitionScope.SlideDirection.Start, tween(300)
-                )
+                fadeOut(animationSpec = tween(300))
             }
         ) {
             composable(Screen.Search.route) { SearchScreen() }
