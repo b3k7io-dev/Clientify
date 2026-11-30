@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -14,11 +15,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.clientify.ui.components.GlassCard
+import com.clientify.ui.theme.AccentBlue
+import com.clientify.ui.theme.AccentPurple
 import com.clientify.ui.theme.TextMuted
 import com.clientify.ui.theme.TextSecondary
 
@@ -33,81 +38,101 @@ fun SearchScreen(viewModel: SearchViewModel = hiltViewModel()) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(vertical = 16.dp)
     ) {
+        // Header
         item {
-            Text(
-                text = "Clientify",
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Поиск YouTube-каналов",
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextMuted
-            )
-            Spacer(modifier = Modifier.height(16.dp))
+            Column {
+                Text(
+                    text = "Clientify",
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "Поиск YouTube-каналов",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextMuted
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
         }
 
-        // Quota info
+        // Quota badge
         state.quota?.let { (limit, used, remaining) ->
             item {
-                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                     ) {
-                        Text("Квота: $used / $limit", style = MaterialTheme.typography.labelMedium)
-                        Text("Осталось: $remaining", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                        Text(
+                            text = "Квота: $used/$limit",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (remaining > 0) TextSecondary else MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
                     }
                 }
             }
         }
 
-        // Search input
+        // Search card
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                 Column {
+                    // Search field
                     OutlinedTextField(
                         value = state.query,
                         onValueChange = { viewModel.updateQuery(it) },
                         label = { Text("Тема / ключевое слово") },
+                        placeholder = { Text("Например: обзоры техники") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = AccentBlue,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                        )
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
 
-                    // Filter chips
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = state.days == 7,
-                            onClick = { viewModel.updateDays(7) },
-                            label = { Text("7 дн") }
-                        )
-                        FilterChip(
-                            selected = state.days == 14,
-                            onClick = { viewModel.updateDays(14) },
-                            label = { Text("14 дн") }
-                        )
-                        FilterChip(
-                            selected = state.days == 30,
-                            onClick = { viewModel.updateDays(30) },
-                            label = { Text("30 дн") }
-                        )
-                        FilterChip(
-                            selected = state.days == 0,
-                            onClick = { viewModel.updateDays(0) },
-                            label = { Text("Все") }
-                        )
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Period filter
+                    Text(
+                        text = "Период",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to "Все", 7 to "7 дн", 14 to "14 дн", 30 to "30 дн").forEach { (days, label) ->
+                            FilterChip(
+                                selected = state.days == days,
+                                onClick = { viewModel.updateDays(days) },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                        }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Count filter
+                    Text(
+                        text = "Количество",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(5, 10, 15, 25).forEach { c ->
                             FilterChip(
                                 selected = state.count == c,
                                 onClick = { viewModel.updateCount(c) },
-                                label = { Text("$c") }
+                                label = { Text("$c", style = MaterialTheme.typography.labelSmall) },
+                                shape = RoundedCornerShape(10.dp)
                             )
                         }
                     }
@@ -115,15 +140,27 @@ fun SearchScreen(viewModel: SearchViewModel = hiltViewModel()) {
                     Spacer(modifier = Modifier.height(12.dp))
 
                     // Advanced toggle
-                    TextButton(onClick = { viewModel.toggleAdvanced() }) {
-                        Text(if (state.advancedOpen) "Скрыть фильтры" else "Расширенные фильтры")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Расширенные фильтры",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary
+                        )
+                        Switch(
+                            checked = state.advancedOpen,
+                            onCheckedChange = { viewModel.toggleAdvanced() }
+                        )
                     }
 
                     AnimatedVisibility(visible = state.advancedOpen) {
                         Column {
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             OutlinedTextField(
-                                value = state.minSubs.toString(),
+                                value = if (state.minSubs == 0) "" else state.minSubs.toString(),
                                 onValueChange = { viewModel.updateMinSubs(it.toIntOrNull() ?: 0) },
                                 label = { Text("Мин. подписчиков") },
                                 modifier = Modifier.fillMaxWidth(),
@@ -131,55 +168,89 @@ fun SearchScreen(viewModel: SearchViewModel = hiltViewModel()) {
                                 shape = RoundedCornerShape(12.dp)
                             )
                             Spacer(modifier = Modifier.height(8.dp))
-                            // Language
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "Язык",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextSecondary
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("any" to "Любой", "ru" to "RU", "en" to "EN").forEach { (code, label) ->
                                     FilterChip(
                                         selected = state.lang == code,
                                         onClick = { viewModel.updateLang(code) },
-                                        label = { Text(label) }
+                                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                        shape = RoundedCornerShape(10.dp)
                                     )
                                 }
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
+                    // Search button with gradient
                     Button(
                         onClick = { viewModel.search() },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !state.loading
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                        enabled = !state.loading,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AccentBlue
+                        )
                     ) {
                         if (state.loading) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
                             )
                         } else {
-                            Text("Искать")
+                            Text(
+                                text = "Искать каналы",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
 
                     state.error?.let { err ->
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            text = err,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
             }
         }
 
-        // Results
-        state.stats?.let { (inDesc, _, noLinks) ->
+        // Results header
+        state.stats?.let { (inDesc, _, _) ->
             item {
-                Text(
-                    text = "Найдено: ${state.results.size} каналов (в описании: $inDesc)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Найдено: ${state.results.size}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "В описании: $inDesc",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                }
             }
         }
 
+        // Results
         itemsIndexed(state.results) { index, channel ->
             AnimatedVisibility(
                 visible = true,
@@ -196,37 +267,67 @@ fun SearchScreen(viewModel: SearchViewModel = hiltViewModel()) {
                     )
                 )
             ) {
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
                     Column {
-                        Text(
-                            text = channel.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = formatSubs(channel.subscriberCount) + " подписчиков · " + channel.videoCount + " видео",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
+                        // Title + thumbnail placeholder
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            // Channel info
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = channel.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = formatSubs(channel.subscriberCount) + " подп. · " +
+                                            channel.videoCount + " видео · " +
+                                            formatSubs(channel.viewCount) + " просм.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+
                         if (channel.description.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = channel.description.take(150) + if (channel.description.length > 150) "…" else "",
+                                text = channel.description.take(200) + if (channel.description.length > 200) "…" else "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextMuted,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+
                         if (channel.extractedLinks.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = AccentBlue.copy(alpha = 0.1f)
+                            ) {
+                                Text(
+                                    text = "🔗 " + channel.extractedLinks.first(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AccentBlue,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (channel.customUrl != null) {
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "🔗 " + channel.extractedLinks.first(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
+                                text = channel.customUrl,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted
                             )
                         }
                     }
