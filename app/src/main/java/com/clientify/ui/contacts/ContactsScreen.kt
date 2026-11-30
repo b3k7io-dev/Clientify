@@ -82,7 +82,7 @@ import com.clientify.ui.theme.Warning
 fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
     val contacts by viewModel.contacts.collectAsState()
     val templates by viewModel.templates.collectAsState()
-    val banner by viewModel.bannerMessage.collectAsState()
+    val banner by viewModel.statusBanner.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddContact by remember { mutableStateOf(false) }
     var showTemplateDialog by remember { mutableStateOf(false) }
