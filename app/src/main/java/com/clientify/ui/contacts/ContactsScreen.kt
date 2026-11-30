@@ -2,6 +2,9 @@ package com.clientify.ui.contacts
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,27 +18,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
@@ -50,6 +49,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +63,8 @@ import com.clientify.domain.model.MessageTemplate
 import com.clientify.ui.components.EmptyIllustrationType
 import com.clientify.ui.components.EmptyStateCard
 import com.clientify.ui.components.GlassCard
+import com.clientify.ui.components.LiquidChip
+import com.clientify.ui.components.LiquidGradientButton
 import com.clientify.ui.components.StaggeredItem
 import com.clientify.ui.components.SwipeToDeleteContainer
 import com.clientify.ui.theme.AccentBlue
@@ -71,7 +74,7 @@ import com.clientify.ui.theme.TextMuted
 import com.clientify.ui.theme.TextSecondary
 import com.clientify.ui.theme.Warning
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
     val contacts by viewModel.contacts.collectAsState()
@@ -80,34 +83,27 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddContact by remember { mutableStateOf(false) }
-    var showAddTemplate by remember { mutableStateOf(false) }
+    var editingTemplate by remember { mutableStateOf<MessageTemplate?>(null) }
+    var showTemplateDialog by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
     val exportCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
-    ) { uri ->
-        uri?.let { viewModel.exportCsv(context, it) }
-    }
+    ) { uri -> uri?.let { viewModel.exportCsv(context, it) } }
 
     val exportJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        uri?.let { viewModel.exportJson(context, it) }
-    }
+    ) { uri -> uri?.let { viewModel.exportJson(context, it) } }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        uri?.let { viewModel.importBackup(context, it) }
-    }
+    ) { uri -> uri?.let { viewModel.importBackup(context, it) } }
 
     val pullRefreshState = rememberPullToRefreshState()
     LaunchedEffect(pullRefreshState.isRefreshing) {
-        if (pullRefreshState.isRefreshing) {
-            pullRefreshState.endRefresh()
-        }
+        if (pullRefreshState.isRefreshing) pullRefreshState.endRefresh()
     }
 
     Box(
@@ -120,16 +116,16 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Контакты и шаблоны",
+                text = "Лиды и шаблоны",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             banner?.let { msg ->
-                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp) {
+                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = 12.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -144,33 +140,33 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
                             Text(msg, style = MaterialTheme.typography.bodySmall)
                         }
                         TextButton(onClick = { viewModel.dismissBanner() }) {
-                            Text("ОК")
+                            Text("ОК", color = AccentBlue)
                         }
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
-            TabRow(selectedTabIndex = selectedTab) {
-                Tab(
+            // Segmented Liquid Glass Tabs
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LiquidChip(
+                    label = "Контакты (${contacts.size})",
                     selected = selectedTab == 0,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        selectedTab = 0
-                    }
-                ) {
-                    Text("Контакты (${contacts.size})", modifier = Modifier.padding(12.dp))
-                }
-                Tab(
+                    onClick = { selectedTab = 0 },
+                    modifier = Modifier.weight(1f)
+                )
+                LiquidChip(
+                    label = "Шаблоны (${templates.size})",
                     selected = selectedTab == 1,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        selectedTab = 1
-                    }
-                ) {
-                    Text("Шаблоны (${templates.size})", modifier = Modifier.padding(12.dp))
-                }
+                    onClick = { selectedTab = 1 },
+                    modifier = Modifier.weight(1f)
+                )
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             when (selectedTab) {
                 0 -> ContactsTab(
@@ -184,7 +180,14 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
                 )
                 1 -> TemplatesTab(
                     templates = templates,
-                    onAdd = { showAddTemplate = true },
+                    onAdd = {
+                        editingTemplate = null
+                        showTemplateDialog = true
+                    },
+                    onEdit = { tpl ->
+                        editingTemplate = tpl
+                        showTemplateDialog = true
+                    },
                     onDelete = { viewModel.deleteTemplate(it) }
                 )
             }
@@ -200,18 +203,23 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
         AddContactDialog(
             onDismiss = { showAddContact = false },
             onAdd = { title, value, type ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.addContact(title, value, type)
                 showAddContact = false
             }
         )
     }
 
-    if (showAddTemplate) {
-        AddTemplateDialog(
-            onDismiss = { showAddTemplate = false },
-            onAdd = { name, body ->
-                viewModel.addTemplate(name, body)
-                showAddTemplate = false
+    if (showTemplateDialog) {
+        TemplateEditorDialog(
+            existing = editingTemplate,
+            onDismiss = { showTemplateDialog = false },
+            onSave = { name, body ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                val cur = editingTemplate
+                if (cur != null) viewModel.updateTemplate(cur, name, body)
+                else viewModel.addTemplate(name, body)
+                showTemplateDialog = false
             }
         )
     }
@@ -229,61 +237,107 @@ private fun ContactsTab(
     onImport: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    var search by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf("all") }
+
+    val filtered = remember(contacts, search, statusFilter) {
+        contacts.filter { c ->
+            val matchesStatus = when (statusFilter) {
+                "queued" -> c.status == "queued"
+                "sent" -> c.status == "sent"
+                "failed" -> c.status == "failed" || c.status == "skipped"
+                else -> true
+            }
+            val q = search.trim()
+            val matchesText = q.isBlank() ||
+                c.channelTitle.contains(q, ignoreCase = true) ||
+                c.contactValue.contains(q, ignoreCase = true)
+            matchesStatus && matchesText
+        }
+    }
 
     LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(vertical = 12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(top = 6.dp, bottom = 116.dp)
     ) {
         item {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onAdd()
-                }) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Добавить")
-                }
-                OutlinedButton(onClick = onImport) {
-                    Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Импорт")
-                }
-                OutlinedButton(onClick = onExportCsv, enabled = contacts.isNotEmpty()) {
-                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("CSV")
-                }
-                OutlinedButton(onClick = onExportJson, enabled = contacts.isNotEmpty()) {
-                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("JSON")
+                LiquidChip(label = "+ Добавить", selected = true, onClick = onAdd)
+                LiquidChip(label = "Импорт", selected = false, onClick = onImport)
+                if (contacts.isNotEmpty()) {
+                    LiquidChip(label = "CSV", selected = false, onClick = onExportCsv)
+                    LiquidChip(label = "JSON", selected = false, onClick = onExportJson)
                 }
             }
         }
 
-        if (contacts.isEmpty()) {
+        if (contacts.isNotEmpty()) {
+            item {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = { Text("Поиск по имени или @username") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = AccentBlue) },
+                    trailingIcon = {
+                        if (search.isNotEmpty()) {
+                            IconButton(onClick = { search = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = null)
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
+                )
+            }
+
+            item {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "all" to "Все",
+                        "queued" to "В очереди",
+                        "sent" to "Отправлено",
+                        "failed" to "Ошибки"
+                    ).forEach { (key, label) ->
+                        LiquidChip(
+                            label = label,
+                            selected = statusFilter == key,
+                            onClick = { statusFilter = key }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (filtered.isEmpty()) {
             item {
                 EmptyStateCard(
                     type = EmptyIllustrationType.CONTACTS,
-                    title = "База контактов пуста",
-                    subtitle = "Добавьте контакт вручную, импортируйте CSV/JSON или соберите Telegram-контакты через Поиск.",
-                    actionLabel = "Добавить контакт",
-                    onAction = onAdd
+                    title = if (contacts.isEmpty()) "База контактов пуста" else "Ничего не найдено",
+                    subtitle = if (contacts.isEmpty()) {
+                        "Добавьте контакт вручную, импортируйте CSV/JSON или соберите контакты через Поиск."
+                    } else {
+                        "Попробуйте изменить поисковый запрос или фильтр статуса."
+                    },
+                    actionLabel = if (contacts.isEmpty()) "Добавить контакт" else null,
+                    onAction = if (contacts.isEmpty()) onAdd else null
                 )
             }
         }
 
         itemsIndexed(
-            items = contacts,
+            items = filtered,
             key = { _, c -> c.id }
         ) { index, contact ->
             StaggeredItem(index = index) {
                 SwipeToDeleteContainer(onDelete = { onDelete(contact) }) {
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -308,26 +362,32 @@ private fun ContactsTab(
                                     )
                                 }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 val (statusText, statusColor) = when (contact.status) {
                                     "sent" -> "Отправлено" to Success
                                     "skipped" -> "Пропущен" to Warning
                                     "failed" -> "Ошибка" to MaterialTheme.colorScheme.error
                                     else -> "В очереди" to AccentPurple
                                 }
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = statusColor.copy(alpha = 0.14f),
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onCycleStatus(contact)
-                                    }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(statusColor.copy(alpha = 0.16f))
+                                        .border(1.dp, statusColor.copy(alpha = 0.45f), RoundedCornerShape(50))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onCycleStatus(contact)
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
                                 ) {
                                     Text(
                                         text = statusText,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = statusColor,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        fontWeight = FontWeight.Medium,
+                                        color = statusColor
                                     )
                                 }
                                 IconButton(onClick = {
@@ -337,7 +397,8 @@ private fun ContactsTab(
                                     Icon(
                                         Icons.Default.Delete,
                                         contentDescription = "Удалить",
-                                        tint = MaterialTheme.colorScheme.error
+                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
@@ -353,26 +414,24 @@ private fun ContactsTab(
 private fun TemplatesTab(
     templates: List<MessageTemplate>,
     onAdd: () -> Unit,
+    onEdit: (MessageTemplate) -> Unit,
     onDelete: (MessageTemplate) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
 
     LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(vertical = 12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(top = 6.dp, bottom = 116.dp)
     ) {
         item {
-            Button(
+            LiquidGradientButton(
+                text = "+ Создать шаблон сообщения",
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onAdd()
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Добавить шаблон")
-            }
+            )
         }
 
         if (templates.isEmpty()) {
@@ -380,9 +439,7 @@ private fun TemplatesTab(
                 EmptyStateCard(
                     type = EmptyIllustrationType.BROADCAST,
                     title = "Шаблонов пока нет",
-                    subtitle = "Создайте шаблон сообщения с переменными {title} и {url} для рассылки.",
-                    actionLabel = "Создать шаблон",
-                    onAction = onAdd
+                    subtitle = "Создайте шаблон сообщения с переменными {title} и {url} для персонализированной рассылки."
                 )
             }
         }
@@ -393,7 +450,11 @@ private fun TemplatesTab(
         ) { index, template ->
             StaggeredItem(index = index) {
                 SwipeToDeleteContainer(onDelete = { onDelete(template) }) {
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 20.dp,
+                        onClick = { onEdit(template) }
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -413,15 +474,21 @@ private fun TemplatesTab(
                                     maxLines = 4
                                 )
                             }
-                            IconButton(onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onDelete(template)
-                            }) {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    contentDescription = "Удалить",
-                                    tint = MaterialTheme.colorScheme.error
-                                )
+                            Row {
+                                IconButton(onClick = { onEdit(template) }) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Редактировать", tint = AccentBlue, modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onDelete(template)
+                                }) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Удалить",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -441,26 +508,27 @@ private fun AddContactDialog(onDismiss: () -> Unit, onAdd: (String, String, Stri
         onDismissRequest = onDismiss,
         title = { Text("Новый контакт") },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
                     label = { Text("Название канала") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
                 )
-                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = value,
                     onValueChange = { value = it },
                     label = { Text("Контакт (@username или t.me/...)") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
                 )
-                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = type,
                     onValueChange = { type = it },
-                    label = { Text("Тип (telegram, email, ...)") },
-                    modifier = Modifier.fillMaxWidth()
+                    label = { Text("Тип (telegram, email)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
                 )
             }
         },
@@ -477,39 +545,58 @@ private fun AddContactDialog(onDismiss: () -> Unit, onAdd: (String, String, Stri
 }
 
 @Composable
-private fun AddTemplateDialog(onDismiss: () -> Unit, onAdd: (String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
+private fun TemplateEditorDialog(
+    existing: MessageTemplate?,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit
+) {
+    var name by remember { mutableStateOf(existing?.name ?: "") }
     var body by remember {
-        mutableStateOf("Здравствуйте! Увидел ваш канал «{title}» — есть предложение по сотрудничеству.")
+        mutableStateOf(
+            existing?.body ?: "Здравствуйте! Увидел ваш канал «{title}» — есть предложение по сотрудничеству."
+        )
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Новый шаблон") },
+        title = { Text(if (existing == null) "Новый шаблон" else "Редактировать шаблон") },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Название") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
                 )
-                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = body,
                     onValueChange = { body = it },
-                    label = { Text("Текст шаблона ({title}, {url})") },
+                    label = { Text("Текст сообщения") },
                     modifier = Modifier.fillMaxWidth(),
-                    minLines = 3
+                    minLines = 3,
+                    shape = RoundedCornerShape(12.dp)
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LiquidChip(
+                        label = "+ {title}",
+                        selected = false,
+                        onClick = { body = "$body {title}".trim() }
+                    )
+                    LiquidChip(
+                        label = "+ {url}",
+                        selected = false,
+                        onClick = { body = "$body {url}".trim() }
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onAdd(name, body) },
+                onClick = { onSave(name, body) },
                 enabled = name.isNotBlank() && body.isNotBlank()
             ) {
-                Text("Добавить")
+                Text("Сохранить")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }

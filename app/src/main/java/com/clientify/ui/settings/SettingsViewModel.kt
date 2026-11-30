@@ -7,6 +7,7 @@ import com.clientify.data.db.OutreachLogDao
 import com.clientify.data.db.SearchHistoryDao
 import com.clientify.data.db.TemplateDao
 import com.clientify.data.prefs.PreferencesManager
+import com.clientify.data.repository.YouTubeRepository
 import com.clientify.data.telegram.TdLibManager
 import com.clientify.domain.model.MessageTemplate
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,6 +23,7 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val prefs: PreferencesManager,
+    private val youTubeRepository: YouTubeRepository,
     private val templateDao: TemplateDao,
     private val contactDao: ContactDao,
     private val searchHistoryDao: SearchHistoryDao,
@@ -31,6 +33,12 @@ class SettingsViewModel @Inject constructor(
 
     private val _apiKey = MutableStateFlow("")
     val apiKey: StateFlow<String> = _apiKey.asStateFlow()
+
+    private val _keyTestStatus = MutableStateFlow<Pair<Boolean, String>?>(null)
+    val keyTestStatus: StateFlow<Pair<Boolean, String>?> = _keyTestStatus.asStateFlow()
+
+    private val _testingKey = MutableStateFlow(false)
+    val testingKey: StateFlow<Boolean> = _testingKey.asStateFlow()
 
     private val _tgApiId = MutableStateFlow("")
     val tgApiId: StateFlow<String> = _tgApiId.asStateFlow()
@@ -81,6 +89,24 @@ class SettingsViewModel @Inject constructor(
     fun updateApiKey(key: String) {
         _apiKey.value = key
         _saved.value = false
+        _keyTestStatus.value = null
+    }
+
+    fun saveAndValidateYoutubeKey() {
+        viewModelScope.launch {
+            _testingKey.value = true
+            prefs.setYoutubeApiKey(_apiKey.value)
+            val clean = prefs.youtubeApiKey.first()
+            _apiKey.value = clean
+            val res = youTubeRepository.validateApiKey(clean)
+            _testingKey.value = false
+            res.onSuccess { msg ->
+                _keyTestStatus.value = true to "$msg (сохранено)"
+                _saved.value = true
+            }.onFailure { err ->
+                _keyTestStatus.value = false to (err.message ?: "Ошибка проверки ключа")
+            }
+        }
     }
 
     fun updateTgApiId(v: String) {
@@ -108,6 +134,7 @@ class SettingsViewModel @Inject constructor(
     fun saveAllSettings() {
         viewModelScope.launch {
             prefs.setYoutubeApiKey(_apiKey.value)
+            _apiKey.value = prefs.youtubeApiKey.first()
 
             val parsedTgId = _tgApiId.value.toIntOrNull() ?: 0
             if (parsedTgId > 0 && _tgApiHash.value.isNotBlank()) {
@@ -126,7 +153,7 @@ class SettingsViewModel @Inject constructor(
             prefs.setDailyLimit(limit)
 
             _saved.value = true
-            _feedbackMessage.value = "Настройки сохранены"
+            _feedbackMessage.value = "Все настройки сохранены"
         }
     }
 
@@ -162,7 +189,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             contactDao.deleteAll()
             outreachLogDao.deleteAll()
-            _feedbackMessage.value = "Контакты и журнал отправок очищены"
+            _feedbackMessage.value = "Контакты и журнал очищены"
         }
     }
 

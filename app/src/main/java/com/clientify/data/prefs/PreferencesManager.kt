@@ -71,7 +71,8 @@ class PreferencesManager(private val context: Context) {
     }
 
     suspend fun setYoutubeApiKey(key: String) {
-        context.dataStore.edit { it[YOUTUBE_API_KEY] = key.trim() }
+        val clean = key.replace(Regex("""[\"'\\s\\u200B-\\u200D\\uFEFF]"""), "").trim()
+        context.dataStore.edit { it[YOUTUBE_API_KEY] = clean }
     }
 
     suspend fun setDailyLimit(limit: Int) {

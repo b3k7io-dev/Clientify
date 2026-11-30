@@ -13,9 +13,12 @@ import com.clientify.domain.model.SearchHistoryEntry
 import com.clientify.domain.model.YouTubeChannel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -52,6 +55,12 @@ class SearchViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(SearchUiState())
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
+
+    val savedUsernames: StateFlow<Set<String>> = contactDao.getAll()
+        .map { list ->
+            list.mapNotNull { TelegramLinkExtractor.normalizeUsername(it.contactValue)?.lowercase() }.toSet()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     init {
         loadQuota()
@@ -107,6 +116,11 @@ class SearchViewModel @Inject constructor(
     fun updateRequireRecentLink(v: Boolean) { _uiState.value = _uiState.value.copy(requireRecentLink = v) }
     fun toggleAdvanced() { _uiState.value = _uiState.value.copy(advancedOpen = !_uiState.value.advancedOpen) }
     fun dismissHarvestMessage() { _uiState.value = _uiState.value.copy(harvestMessage = null) }
+
+    fun searchWithQuery(newQuery: String) {
+        _uiState.value = _uiState.value.copy(query = newQuery)
+        search()
+    }
 
     fun search() {
         val state = _uiState.value
@@ -193,7 +207,7 @@ class SearchViewModel @Inject constructor(
                                 contactValue = "@$username",
                                 contactType = "telegram",
                                 status = "queued",
-                                notes = "Источник: ${ch.linkSource} · Подп.: ${ch.subscriberCount}"
+                                notes = "${ch.linkSource} · ${ch.subscriberCount} подп."
                             )
                         )
                     }
@@ -224,7 +238,7 @@ class SearchViewModel @Inject constructor(
             }
             if (existing) {
                 _uiState.value = _uiState.value.copy(
-                    harvestMessage = "$normalizedValue уже есть в базе контактов"
+                    harvestMessage = "$normalizedValue уже есть в базе"
                 )
             } else {
                 contactDao.insert(
@@ -233,11 +247,11 @@ class SearchViewModel @Inject constructor(
                         contactValue = normalizedValue,
                         contactType = "telegram",
                         status = "queued",
-                        notes = "Источник: ${channel.linkSource} · Подп.: ${channel.subscriberCount}"
+                        notes = "${channel.linkSource} · ${channel.subscriberCount} подп."
                     )
                 )
                 _uiState.value = _uiState.value.copy(
-                    harvestMessage = "Контакт $normalizedValue сохранён"
+                    harvestMessage = "Контакт $normalizedValue добавлен"
                 )
             }
         }

@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +47,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.clientify.ui.components.GlassCard
+import com.clientify.ui.components.LiquidChip
+import com.clientify.ui.components.LiquidGradientButton
 import com.clientify.ui.theme.AccentBlue
 import com.clientify.ui.theme.Error as ErrorColor
 import com.clientify.ui.theme.Success
@@ -58,6 +59,8 @@ import com.clientify.ui.theme.TextSecondary
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val apiKey by viewModel.apiKey.collectAsState()
+    val keyTestStatus by viewModel.keyTestStatus.collectAsState()
+    val testingKey by viewModel.testingKey.collectAsState()
     val tgApiId by viewModel.tgApiId.collectAsState()
     val tgApiHash by viewModel.tgApiHash.collectAsState()
     val delayMin by viewModel.delayMin.collectAsState()
@@ -78,11 +81,9 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val haptic = LocalHapticFeedback.current
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(vertical = 16.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp)
     ) {
         item {
             Text(
@@ -94,7 +95,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
 
         feedback?.let { msg ->
             item {
-                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp) {
+                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = 12.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -109,17 +110,17 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             Text(msg, style = MaterialTheme.typography.bodySmall)
                         }
                         TextButton(onClick = { viewModel.dismissFeedback() }) {
-                            Text("ОК")
+                            Text("ОК", color = AccentBlue)
                         }
                     }
                 }
             }
         }
 
-        // YouTube API Key
+        // YouTube API Key with instant Save & Test
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "YouTube Data API v3",
                         style = MaterialTheme.typography.titleMedium,
@@ -140,12 +141,30 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                                 )
                             }
                         },
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     )
                     Text(
-                        text = "console.cloud.google.com → APIs & Services → Credentials",
+                        text = "console.cloud.google.com → APIs & Services → Credentials (без ограничений или Android SHA-1)",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted
+                    )
+
+                    keyTestStatus?.let { (ok, statusMsg) ->
+                        Text(
+                            text = statusMsg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (ok) Success else ErrorColor
+                        )
+                    }
+
+                    LiquidGradientButton(
+                        text = if (testingKey) "Проверяем ключ..." else "Сохранить и проверить API",
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.saveAndValidateYoutubeKey()
+                        },
+                        loading = testingKey,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
@@ -153,7 +172,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
 
         // Telegram MTProto Credentials
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Telegram MTProto (TDLib)",
@@ -166,7 +185,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                         label = { Text("API ID") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     )
                     OutlinedTextField(
                         value = tgApiHash,
@@ -183,7 +202,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                                 )
                             }
                         },
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     )
                     Text(
                         text = "Получите на my.telegram.org. Шифруется через Android KeyStore.",
@@ -196,7 +215,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
 
         // Broadcast Delays & Default Template
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "Параметры рассылки",
@@ -215,7 +234,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             label = { Text("Мин (сек)") },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(14.dp)
                         )
                         OutlinedTextField(
                             value = delayMax,
@@ -223,19 +242,18 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             label = { Text("Макс (сек)") },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(14.dp)
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(15 to 25, 20 to 30, 30 to 60).forEach { (minP, maxP) ->
-                            FilterChip(
+                            LiquidChip(
+                                label = "${minP}–${maxP}с",
                                 selected = delayMin == minP.toString() && delayMax == maxP.toString(),
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     viewModel.updateDelayMin(minP.toString())
                                     viewModel.updateDelayMax(maxP.toString())
-                                },
-                                label = { Text("${minP}–${maxP}с") }
+                                }
                             )
                         }
                     }
@@ -248,16 +266,13 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             templates.forEach { tpl ->
-                                FilterChip(
+                                LiquidChip(
+                                    label = tpl.name,
                                     selected = defaultTemplateId == tpl.id,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.setDefaultTemplate(tpl.id)
-                                    },
-                                    label = { Text(tpl.name) }
+                                    onClick = { viewModel.setDefaultTemplate(tpl.id) }
                                 )
                             }
                         }
@@ -268,7 +283,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
 
         // Quota & Save Button
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -292,7 +307,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                         label = { Text("Дневной лимит запросов") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     )
                     OutlinedButton(
                         onClick = {
@@ -300,64 +315,50 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             viewModel.resetQuota()
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Сбросить счётчик квоты вручную")
+                        Text("Сбросить счётчик квоты")
                     }
 
-                    Button(
+                    LiquidGradientButton(
+                        text = if (saved) "Сохранено ✓" else "Сохранить все настройки",
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             viewModel.saveAllSettings()
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
-                    ) {
-                        Text(if (saved) "Сохранено ✓" else "Сохранить все настройки")
-                    }
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
 
         // Theme Mode
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                 Column {
                     Text(
                         text = "Тема оформления",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
+                        LiquidChip(
+                            label = "Тёмная",
                             selected = themeMode == "dark",
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.setThemeMode("dark")
-                            },
-                            label = { Text("Тёмная") }
+                            onClick = { viewModel.setThemeMode("dark") }
                         )
-                        FilterChip(
+                        LiquidChip(
+                            label = "Светлая",
                             selected = themeMode == "light",
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.setThemeMode("light")
-                            },
-                            label = { Text("Светлая") }
+                            onClick = { viewModel.setThemeMode("light") }
                         )
-                        FilterChip(
+                        LiquidChip(
+                            label = "Системная",
                             selected = themeMode == "system",
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.setThemeMode("system")
-                            },
-                            label = { Text("Системная") }
+                            onClick = { viewModel.setThemeMode("system") }
                         )
                     }
                 }
@@ -366,7 +367,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
 
         // Data Cleanup
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Управление данными",
@@ -376,7 +377,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                     OutlinedButton(
                         onClick = { confirmClearHistory = true },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = ErrorColor, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
@@ -385,7 +386,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                     OutlinedButton(
                         onClick = { confirmClearContacts = true },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = ErrorColor, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
@@ -396,16 +397,16 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         }
 
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
                 Column {
                     Text(
-                        text = "О приложении",
+                        text = "Clientify v1.2",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Clientify v1.1 · Личный клиент для поиска YouTube-каналов, автосбора контактов и MTProto рассылки через TDLib.",
+                        text = "Личный клиент для поиска YouTube-каналов, автосбора контактов и MTProto рассылки через TDLib.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted
                     )

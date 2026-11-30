@@ -1,6 +1,9 @@
 package com.clientify.ui.broadcast
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -22,22 +25,14 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +43,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +57,8 @@ import com.clientify.domain.model.TdAuthState
 import com.clientify.ui.components.EmptyIllustrationType
 import com.clientify.ui.components.EmptyStateCard
 import com.clientify.ui.components.GlassCard
+import com.clientify.ui.components.LiquidChip
+import com.clientify.ui.components.LiquidGradientButton
 import com.clientify.ui.components.StaggeredItem
 import com.clientify.ui.theme.AccentBlue
 import com.clientify.ui.theme.AccentPurple
@@ -94,27 +93,30 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
                 TelegramLinkExtractor.normalizeUsername(it.contactValue) != null
         }
     }
-    val queuedCount = remember(tgContacts) { tgContacts.count { it.status == "queued" } }
+    val queuedContacts = remember(tgContacts) { tgContacts.filter { it.status == "queued" } }
     val failedCount = remember(tgContacts) { tgContacts.count { it.status == "failed" || it.status == "skipped" } }
+    val activeTemplate = remember(templates, selectedTemplateId) {
+        templates.find { it.id == selectedTemplateId } ?: templates.firstOrNull()
+    }
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(vertical = 16.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp)
     ) {
         item {
-            Text(
-                text = "MTProto рассылка",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Прямая отправка от вашего Telegram-аккаунта через TDLib",
-                style = MaterialTheme.typography.bodySmall,
-                color = TextMuted
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "MTProto рассылка",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Прямая отправка через ваш Telegram-аккаунт (TDLib)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+            }
         }
 
         // Telegram Auth Card
@@ -133,7 +135,7 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
 
         // Campaign Control Card
         item {
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -141,50 +143,85 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Параметры кампании",
+                            text = "Кампания рассылки",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Пауза: $delayMin–$delayMax сек",
+                            text = "Пауза: $delayMin–$delayMaxс",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
+                            color = AccentBlue
                         )
                     }
 
                     if (templates.isEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Warning.copy(alpha = 0.12f),
-                            modifier = Modifier.fillMaxWidth()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Warning.copy(alpha = 0.14f))
+                                .border(1.dp, Warning.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                .padding(12.dp)
                         ) {
                             Text(
-                                text = "Нет шаблонов сообщений. Создайте шаблон на вкладке «Контакты → Шаблоны».",
+                                text = "Нет шаблонов сообщений. Создайте шаблон на вкладке «Лиды → Шаблоны».",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Warning,
-                                modifier = Modifier.padding(12.dp)
+                                color = Warning
                             )
                         }
                     } else {
                         Text(
-                            text = "Выберите шаблон:",
+                            text = "Шаблон сообщения:",
                             style = MaterialTheme.typography.labelMedium,
                             color = TextSecondary
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             templates.forEach { tpl ->
-                                FilterChip(
-                                    selected = selectedTemplateId == tpl.id || (selectedTemplateId == null && templates.first().id == tpl.id),
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.selectTemplate(tpl.id)
-                                    },
-                                    label = { Text(tpl.name, style = MaterialTheme.typography.labelSmall) },
-                                    shape = RoundedCornerShape(10.dp)
+                                LiquidChip(
+                                    label = tpl.name,
+                                    selected = activeTemplate?.id == tpl.id,
+                                    onClick = { viewModel.selectTemplate(tpl.id) }
                                 )
+                            }
+                        }
+
+                        if (activeTemplate != null) {
+                            val sampleContact = queuedContacts.firstOrNull() ?: tgContacts.firstOrNull()
+                            val previewText = if (sampleContact != null) {
+                                activeTemplate.body
+                                    .replace("{title}", sampleContact.channelTitle)
+                                    .replace("{{title}}", sampleContact.channelTitle)
+                                    .replace("{url}", sampleContact.contactValue)
+                                    .replace("{{url}}", sampleContact.contactValue)
+                            } else {
+                                activeTemplate.body
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White.copy(alpha = 0.05f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                                    .padding(12.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = "Предпросмотр сообщения",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextMuted
+                                    )
+                                    Text(
+                                        text = previewText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -195,7 +232,7 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "В очереди: $queuedCount · Всего TG: ${tgContacts.size}",
+                            text = "В очереди: ${queuedContacts.size} · Всего TG: ${tgContacts.size}",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
@@ -203,7 +240,7 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
                             TextButton(onClick = { viewModel.resetFailedToQueued() }) {
                                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Повторить ($failedCount)")
+                                Text("Повторить ($failedCount)", color = AccentBlue)
                             }
                         }
                     }
@@ -216,9 +253,10 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
                             progress = { fraction },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(8.dp),
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp)),
                             color = if (progress.floodWaitSec > 0) Warning else AccentBlue,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                            trackColor = Color.White.copy(alpha = 0.1f)
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -246,44 +284,30 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
                     }
 
                     if (progress.running) {
-                        Button(
+                        LiquidGradientButton(
+                            text = "Остановить рассылку",
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 viewModel.stopCampaign()
                             },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = ErrorColor)
-                        ) {
-                            Icon(Icons.Default.Stop, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Остановить рассылку")
-                        }
+                            colors = listOf(ErrorColor, Color(0xFFB91C1C)),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     } else {
-                        Button(
+                        LiquidGradientButton(
+                            text = "Запустить рассылку (${queuedContacts.size})",
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 viewModel.startCampaign()
                             },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                            enabled = authState is TdAuthState.Ready && queuedCount > 0 && templates.isNotEmpty(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Запустить рассылку ($queuedCount)")
-                        }
+                            enabled = authState is TdAuthState.Ready && queuedContacts.isNotEmpty() && templates.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
         }
 
-        // Contacts status list
         item {
             Text(
                 text = "Получатели (${tgContacts.size})",
@@ -297,7 +321,7 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
                 EmptyStateCard(
                     type = EmptyIllustrationType.BROADCAST,
                     title = "Очередь рассылки пуста",
-                    subtitle = "Найдите каналы через Поиск и нажмите «Автосбор TG в базу» или добавьте контакты вручную."
+                    subtitle = "Найдите каналы через Поиск и нажмите «Автосбор всех Telegram в базу»."
                 )
             }
         } else {
@@ -306,7 +330,7 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
                 key = { _, c -> c.id }
             ) { index, contact ->
                 StaggeredItem(index = index) {
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -333,7 +357,6 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
             }
         }
 
-        // Outreach Logs
         if (logs.isNotEmpty()) {
             item {
                 Row(
@@ -347,7 +370,7 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
                         fontWeight = FontWeight.SemiBold
                     )
                     TextButton(onClick = { viewModel.clearLogs() }) {
-                        Text("Очистить")
+                        Text("Очистить", color = AccentBlue)
                     }
                 }
             }
@@ -356,7 +379,7 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
                 items = logs.take(40),
                 key = { _, log -> log.id }
             ) { _, log ->
-                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp) {
+                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = 12.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -416,7 +439,7 @@ private fun TdLibAuthCard(
     var codeInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
 
-    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = "Telegram аккаунт (TDLib)",
@@ -427,7 +450,7 @@ private fun TdLibAuthCard(
             when (authState) {
                 is TdAuthState.NeedsCredentials -> {
                     Text(
-                        text = "Для MTProto рассылки укажите API ID и API Hash с my.telegram.org (сохраняются в зашифрованном виде).",
+                        text = "Укажите API ID и API Hash с my.telegram.org (шифруются в Android KeyStore).",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -437,7 +460,7 @@ private fun TdLibAuthCard(
                         label = { Text("Telegram API ID") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     )
                     OutlinedTextField(
                         value = apiHashInput,
@@ -445,18 +468,16 @@ private fun TdLibAuthCard(
                         label = { Text("Telegram API Hash") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     )
-                    Button(
+                    LiquidGradientButton(
+                        text = "Подключить TDLib",
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onSaveCredentials(apiIdInput, apiHashInput)
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Подключить TDLib")
-                    }
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 is TdAuthState.Idle, is TdAuthState.Initializing -> {
@@ -464,7 +485,7 @@ private fun TdLibAuthCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = AccentBlue)
                         Text("Инициализация зашифрованной сессии TDLib...", style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -475,28 +496,26 @@ private fun TdLibAuthCard(
                         onValueChange = { phoneInput = it },
                         label = { Text("Номер телефона") },
                         placeholder = { Text("+79991234567") },
-                        leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null, tint = AccentBlue) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     )
-                    Button(
+                    LiquidGradientButton(
+                        text = if (loading) "Отправляем..." else "Отправить код в Telegram",
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onSendPhone(phoneInput)
                         },
                         enabled = !loading && phoneInput.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        if (loading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Text("Отправить код в Telegram")
-                    }
+                        loading = loading,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 is TdAuthState.WaitCode -> {
                     Text(
-                        text = "Код подтверждения отправлен в Telegram (${authState.phoneMasked})",
+                        text = "Код отправлен в Telegram (${authState.phoneMasked})",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -506,25 +525,23 @@ private fun TdLibAuthCard(
                         label = { Text("Код из Telegram") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     )
-                    Button(
+                    LiquidGradientButton(
+                        text = if (loading) "Проверяем..." else "Подтвердить код",
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onSubmitCode(codeInput)
                         },
                         enabled = !loading && codeInput.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        if (loading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Text("Подтвердить код")
-                    }
+                        loading = loading,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 is TdAuthState.WaitPassword -> {
                     Text(
-                        text = if (authState.hint.isNotBlank()) "Введите 2FA пароль (подсказка: ${authState.hint})" else "Введите облачный пароль 2FA",
+                        text = if (authState.hint.isNotBlank()) "Введите 2FA пароль (${authState.hint})" else "Введите облачный пароль 2FA",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -532,24 +549,22 @@ private fun TdLibAuthCard(
                         value = passwordInput,
                         onValueChange = { passwordInput = it },
                         label = { Text("Облачный пароль 2FA") },
-                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = AccentPurple) },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     )
-                    Button(
+                    LiquidGradientButton(
+                        text = if (loading) "Входим..." else "Войти",
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onSubmitPassword(passwordInput)
                         },
                         enabled = !loading && passwordInput.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        if (loading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Text("Войти")
-                    }
+                        loading = loading,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 is TdAuthState.Ready -> {
@@ -615,15 +630,18 @@ private fun StatusLabel(status: String) {
         "skipped" -> "Пропущен" to Warning
         else -> "В очереди" to AccentPurple
     }
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = color.copy(alpha = 0.14f)
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.16f))
+            .border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = color,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            fontWeight = FontWeight.Medium,
+            color = color
         )
     }
 }

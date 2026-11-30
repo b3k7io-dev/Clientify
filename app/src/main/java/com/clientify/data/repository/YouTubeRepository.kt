@@ -10,6 +10,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import org.json.JSONObject
+import retrofit2.HttpException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -22,10 +24,33 @@ class YouTubeRepository @Inject constructor(
     private val youTubeService: YouTubeService,
     private val prefs: PreferencesManager
 ) {
-    suspend fun searchChannels(filters: SearchFilters): Result<List<YouTubeChannel>> {
-        val apiKey = prefs.youtubeApiKey.first()
+    private fun sanitizeKey(raw: String): String {
+        return raw.replace(Regex("""["'\s\u200B-\u200D\uFEFF]"""), "").trim()
+    }
+
+    suspend fun validateApiKey(rawKey: String): Result<String> {
+        val apiKey = sanitizeKey(rawKey)
         if (apiKey.isBlank()) {
-            return Result.failure(Exception("YouTube API ключ не указан. Перейдите в Настройки."))
+            return Result.failure(Exception("Введите YouTube API ключ"))
+        }
+        return try {
+            youTubeService.getChannels(
+                part = "id",
+                ids = "UC_x5XG1OV2P6uZZ5FSM9Ttw",
+                apiKey = apiKey
+            )
+            Result.success("Ключ действителен ✓")
+        } catch (e: HttpException) {
+            Result.failure(Exception(parseYouTubeHttpError(e)))
+        } catch (e: Exception) {
+            Result.failure(Exception(e.message ?: "Ошибка проверки ключа"))
+        }
+    }
+
+    suspend fun searchChannels(filters: SearchFilters): Result<List<YouTubeChannel>> {
+        val apiKey = sanitizeKey(prefs.youtubeApiKey.first())
+        if (apiKey.isBlank()) {
+            return Result.failure(Exception("YouTube API ключ не указан. Перейдите в Опции."))
         }
 
         return try {
@@ -49,22 +74,47 @@ class YouTubeRepository @Inject constructor(
 
             while (seenChannelIds.size < targetCount * 2 && pages < 3) {
                 pages++
-                val response = youTubeService.search(
-                    type = "video",
-                    order = "date",
-                    query = filters.query,
-                    maxResults = 50,
-                    apiKey = apiKey,
-                    publishedAfter = publishedAfter,
-                    relevanceLanguage = lang,
-                    pageToken = nextToken
-                )
+                val response = try {
+                    youTubeService.search(
+                        type = "video",
+                        order = "date",
+                        query = filters.query,
+                        maxResults = 50,
+                        apiKey = apiKey,
+                        publishedAfter = publishedAfter,
+                        relevanceLanguage = lang,
+                        pageToken = nextToken
+                    )
+                } catch (e: HttpException) {
+                    val detailed = parseYouTubeHttpError(e)
+                    // If publishedAfter/order caused 400 (not keyInvalid), retry without publishedAfter
+                    if (e.code() == 400 && !detailed.contains("ключ", ignoreCase = true) && !detailed.contains("key", ignoreCase = true)) {
+                        youTubeService.search(
+                            type = "video",
+                            order = "relevance",
+                            query = filters.query,
+                            maxResults = 50,
+                            apiKey = apiKey,
+                            publishedAfter = null,
+                            relevanceLanguage = lang,
+                            pageToken = nextToken
+                        )
+                    } else {
+                        throw Exception(detailed)
+                    }
+                }
+
                 val items = response.items.orEmpty()
-                val videoIds = items.mapNotNull { it.id?.videoId }.filter { it.isNotBlank() }
+                val videoIds = items.mapNotNull { it.id?.videoId }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+
                 val shortIds = if (videoIds.isNotEmpty()) {
                     runCatching {
-                        youTubeService.getVideos(ids = videoIds.take(50).joinToString(","), apiKey = apiKey)
-                            .items.orEmpty()
+                        youTubeService.getVideos(
+                            ids = videoIds.take(50).joinToString(","),
+                            apiKey = apiKey
+                        ).items.orEmpty()
                             .filter { isShortDuration(it.contentDetails?.duration) }
                             .mapNotNull { it.id }
                             .toSet()
@@ -83,7 +133,6 @@ class YouTubeRepository @Inject constructor(
                 if (nextToken.isNullOrBlank()) break
             }
 
-            // Fallback to channel search if video search yielded nothing
             if (seenChannelIds.isEmpty()) {
                 val fallback = youTubeService.search(
                     type = "channel",
@@ -91,12 +140,12 @@ class YouTubeRepository @Inject constructor(
                     query = filters.query,
                     maxResults = targetCount,
                     apiKey = apiKey,
-                    publishedAfter = publishedAfter,
+                    publishedAfter = null,
                     relevanceLanguage = lang
                 )
-                fallback.items.orEmpty().mapNotNull { it.id?.channelId ?: it.snippet?.channelId }.forEach {
-                    seenChannelIds.add(it)
-                }
+                fallback.items.orEmpty()
+                    .mapNotNull { it.id?.channelId ?: it.snippet?.channelId }
+                    .forEach { seenChannelIds.add(it) }
             }
 
             val cappedIds = seenChannelIds.take(50)
@@ -170,8 +219,41 @@ class YouTubeRepository @Inject constructor(
             )
 
             Result.success(filtered)
+        } catch (e: HttpException) {
+            Result.failure(Exception(parseYouTubeHttpError(e)))
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    private fun parseYouTubeHttpError(e: HttpException): String {
+        val rawBody = runCatching { e.response()?.errorBody()?.string() }.getOrNull().orEmpty()
+        var reason = ""
+        var message = ""
+        if (rawBody.isNotBlank()) {
+            runCatching {
+                val root = JSONObject(rawBody)
+                val err = root.optJSONObject("error")
+                message = err?.optString("message").orEmpty()
+                val arr = err?.optJSONArray("errors")
+                if (arr != null && arr.length() > 0) {
+                    reason = arr.optJSONObject(0)?.optString("reason").orEmpty()
+                }
+            }
+        }
+        return when {
+            reason == "keyInvalid" || message.contains("API key not valid", ignoreCase = true) ->
+                "Неверный YouTube API ключ. Проверьте ключ в Опциях (без пробелов и ограничений)."
+            reason == "accessNotConfigured" || message.contains("has not been used", ignoreCase = true) || message.contains("disabled", ignoreCase = true) ->
+                "YouTube Data API v3 не включён в вашем Google Cloud проекте."
+            reason == "quotaExceeded" || reason == "dailyLimitExceeded" ->
+                "Дневная квота YouTube API в Google Cloud исчерпана."
+            reason == "ipRefererBlocked" || message.contains("API_KEY_ANDROID_APP_BLOCKED", ignoreCase = true) ->
+                "Ограничение ключа Google Cloud блокирует запрос. Снимите ограничение в Console или выберите тип Android с SHA-1."
+            message.isNotBlank() ->
+                "YouTube API (${e.code()}): $message"
+            else ->
+                "Ошибка YouTube API: HTTP ${e.code()}"
         }
     }
 
@@ -185,7 +267,7 @@ class YouTubeRepository @Inject constructor(
             val items = playlist.items.orEmpty()
             val vids = items.mapNotNull {
                 it.snippet?.resourceId?.videoId ?: it.contentDetails?.videoId
-            }.filter { it.isNotBlank() }
+            }.filter { it.isNotBlank() }.distinct()
 
             val shortIds = if (vids.isNotEmpty()) {
                 youTubeService.getVideos(ids = vids.joinToString(","), apiKey = apiKey)

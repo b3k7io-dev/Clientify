@@ -66,6 +66,12 @@ class ContactsViewModel @Inject constructor(
         }
     }
 
+    fun updateTemplate(template: MessageTemplate, name: String, body: String) {
+        viewModelScope.launch {
+            templateDao.update(template.copy(name = name, body = body))
+        }
+    }
+
     fun deleteTemplate(template: MessageTemplate) {
         viewModelScope.launch { templateDao.delete(template) }
     }
@@ -84,7 +90,7 @@ class ContactsViewModel @Inject constructor(
             withContext(Dispatchers.IO) {
                 BackupManager.writeContactsJson(context, uri, contacts.value, templates.value)
             }
-            _statusBanner.value = "Полный JSON бэкап сохранён (${contacts.value.size} конт., ${templates.value.size} шабл.)"
+            _statusBanner.value = "JSON бэкап сохранён (${contacts.value.size} конт., ${templates.value.size} шабл.)"
         }
     }
 
@@ -112,7 +118,7 @@ class ContactsViewModel @Inject constructor(
                 templateDao.insertAll(uniqueTemplates)
             }
 
-            _statusBanner.value = "Импорт завершён: +${uniqueContacts.size} контактов, +${uniqueTemplates.size} шаблонов"
+            _statusBanner.value = "Импортировано: +${uniqueContacts.size} контактов, +${uniqueTemplates.size} шаблонов"
         }
     }
 }

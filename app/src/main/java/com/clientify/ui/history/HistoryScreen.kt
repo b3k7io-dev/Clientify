@@ -13,15 +13,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
@@ -39,11 +39,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.clientify.domain.model.SearchHistoryEntry
 import com.clientify.ui.components.EmptyIllustrationType
 import com.clientify.ui.components.EmptyStateCard
 import com.clientify.ui.components.GlassCard
+import com.clientify.ui.components.LiquidChip
 import com.clientify.ui.components.StaggeredItem
 import com.clientify.ui.components.SwipeToDeleteContainer
+import com.clientify.ui.theme.AccentBlue
 import com.clientify.ui.theme.TextMuted
 import com.clientify.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
@@ -52,7 +55,10 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryScreen(viewModel: HistoryViewModel = hiltViewModel()) {
+fun HistoryScreen(
+    onRerunHistory: (SearchHistoryEntry) -> Unit = {},
+    viewModel: HistoryViewModel = hiltViewModel()
+) {
     val history by viewModel.history.collectAsState()
     val exportMessage by viewModel.exportMessage.collectAsState()
     val context = LocalContext.current
@@ -77,11 +83,9 @@ fun HistoryScreen(viewModel: HistoryViewModel = hiltViewModel()) {
             .nestedScroll(pullRefreshState.nestedScrollConnection)
     ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(vertical = 16.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp)
         ) {
             item {
                 Row(
@@ -89,27 +93,31 @@ fun HistoryScreen(viewModel: HistoryViewModel = hiltViewModel()) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "История поисков",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column {
+                        Text(
+                            text = "История поисков",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Нажмите на запрос для повторного поиска",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
                     if (history.isNotEmpty()) {
-                        OutlinedButton(onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            exportLauncher.launch("clientify_history.json")
-                        }) {
-                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Экспорт")
-                        }
+                        LiquidChip(
+                            label = "Экспорт JSON",
+                            selected = false,
+                            onClick = { exportLauncher.launch("clientify_history.json") }
+                        )
                     }
                 }
             }
 
             exportMessage?.let { msg ->
                 item {
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp) {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = 12.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -117,7 +125,7 @@ fun HistoryScreen(viewModel: HistoryViewModel = hiltViewModel()) {
                         ) {
                             Text(msg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                             TextButton(onClick = { viewModel.dismissMessage() }) {
-                                Text("ОК")
+                                Text("ОК", color = AccentBlue)
                             }
                         }
                     }
@@ -129,7 +137,7 @@ fun HistoryScreen(viewModel: HistoryViewModel = hiltViewModel()) {
                     EmptyStateCard(
                         type = EmptyIllustrationType.HISTORY,
                         title = "История поисков пуста",
-                        subtitle = "Выполняйте поиск YouTube-каналов, и все запросы с фильтрами автоматически сохранятся здесь."
+                        subtitle = "Выполняйте поиск YouTube-каналов, и все запросы автоматически сохранятся здесь."
                     )
                 }
             } else {
@@ -139,35 +147,47 @@ fun HistoryScreen(viewModel: HistoryViewModel = hiltViewModel()) {
                 ) { index, entry ->
                     StaggeredItem(index = index) {
                         SwipeToDeleteContainer(onDelete = { viewModel.delete(entry) }) {
-                            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                                Column {
-                                    Text(
-                                        text = entry.query,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "Результатов: ${entry.resultCount} · ${formatDate(entry.createdAt)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary
-                                    )
-                                    Text(
-                                        text = "Фильтры: ${entry.days}д, ${entry.count} шт, язык: ${entry.lang}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextMuted
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End
-                                    ) {
-                                        TextButton(onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            viewModel.delete(entry)
-                                        }) {
-                                            Text("Удалить", color = MaterialTheme.colorScheme.error)
-                                        }
+                            GlassCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 22.dp,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onRerunHistory(entry)
+                                }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = entry.query,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Найдено: ${entry.resultCount} · ${formatDate(entry.createdAt)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSecondary
+                                        )
+                                        Text(
+                                            text = "Период: ${entry.days}д · Лимит: ${entry.count} · Язык: ${entry.lang}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextMuted
+                                        )
+                                    }
+                                    IconButton(onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onRerunHistory(entry)
+                                    }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Replay,
+                                            contentDescription = "Повторить",
+                                            tint = AccentBlue,
+                                            modifier = Modifier.size(20.dp)
+                                        )
                                     }
                                 }
                             }
