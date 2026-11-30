@@ -64,9 +64,9 @@ fun HistoryScreen(viewModel: HistoryViewModel = hiltViewModel()) {
             }
         } else {
             items(history) { entry ->
-            AnimatedVisibility(
-                visible = true,
-                enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessLow)) +
+                AnimatedVisibility(
+                    visible = true,
+                    enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessLow)) +
                         slideInVertically(
                             initialOffsetY = { it },
                             animationSpec = spring(
@@ -74,28 +74,29 @@ fun HistoryScreen(viewModel: HistoryViewModel = hiltViewModel()) {
                                 stiffness = Spring.StiffnessLow
                             )
                         )
-            ) {
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        Text(
-                            text = entry.query,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Результатов: ${entry.resultCount} · ${formatDate(entry.createdAt)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                        Text(
-                            text = "Фильтры: ${entry.days}д, ${entry.count} шт, ${entry.lang}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        TextButton(onClick = { viewModel.delete(entry) }) {
-                            Text("Удалить", color = MaterialTheme.colorScheme.error)
+                ) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Column {
+                            Text(
+                                text = entry.query,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Результатов: ${entry.resultCount} · ${formatDate(entry.createdAt)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                            Text(
+                                text = "Фильтры: ${entry.days}д, ${entry.count} шт, ${entry.lang}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextButton(onClick = { viewModel.delete(entry) }) {
+                                Text("Удалить", color = MaterialTheme.colorScheme.error)
+                            }
                         }
                     }
                 }
