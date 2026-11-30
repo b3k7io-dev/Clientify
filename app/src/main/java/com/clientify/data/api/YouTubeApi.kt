@@ -4,6 +4,7 @@ import com.google.gson.annotations.SerializedName
 
 data class YouTubeSearchResponse(
     @SerializedName("items") val items: List<YouTubeSearchItem>?,
+    @SerializedName("nextPageToken") val nextPageToken: String?,
     @SerializedName("pageInfo") val pageInfo: PageInfo?
 )
 
@@ -13,7 +14,8 @@ data class YouTubeSearchItem(
 )
 
 data class VideoId(
-    @SerializedName("channelId") val channelId: String?
+    @SerializedName("channelId") val channelId: String?,
+    @SerializedName("videoId") val videoId: String?
 )
 
 data class Snippet(
@@ -55,6 +57,8 @@ data class ChannelSnippet(
     @SerializedName("title") val title: String?,
     @SerializedName("description") val description: String?,
     @SerializedName("customUrl") val customUrl: String?,
+    @SerializedName("country") val country: String?,
+    @SerializedName("defaultLanguage") val defaultLanguage: String?,
     @SerializedName("publishedAt") val publishedAt: String?,
     @SerializedName("thumbnails") val thumbnails: Thumbnails?
 )
@@ -62,7 +66,8 @@ data class ChannelSnippet(
 data class ChannelStatistics(
     @SerializedName("subscriberCount") val subscriberCount: String?,
     @SerializedName("videoCount") val videoCount: String?,
-    @SerializedName("viewCount") val viewCount: String?
+    @SerializedName("viewCount") val viewCount: String?,
+    @SerializedName("hiddenSubscriberCount") val hiddenSubscriberCount: Boolean?
 )
 
 data class ContentDetails(
@@ -71,4 +76,41 @@ data class ContentDetails(
 
 data class RelatedPlaylists(
     @SerializedName("uploads") val uploads: String?
+)
+
+data class YouTubeVideosResponse(
+    @SerializedName("items") val items: List<YouTubeVideoItem>?
+)
+
+data class YouTubeVideoItem(
+    @SerializedName("id") val id: String?,
+    @SerializedName("contentDetails") val contentDetails: VideoContentDetails?
+)
+
+data class VideoContentDetails(
+    @SerializedName("duration") val duration: String?
+)
+
+data class YouTubePlaylistItemsResponse(
+    @SerializedName("items") val items: List<YouTubePlaylistItem>?
+)
+
+data class YouTubePlaylistItem(
+    @SerializedName("snippet") val snippet: PlaylistItemSnippet?,
+    @SerializedName("contentDetails") val contentDetails: PlaylistItemContentDetails?
+)
+
+data class PlaylistItemSnippet(
+    @SerializedName("title") val title: String?,
+    @SerializedName("description") val description: String?,
+    @SerializedName("publishedAt") val publishedAt: String?,
+    @SerializedName("resourceId") val resourceId: ResourceId?
+)
+
+data class PlaylistItemContentDetails(
+    @SerializedName("videoId") val videoId: String?
+)
+
+data class ResourceId(
+    @SerializedName("videoId") val videoId: String?
 )

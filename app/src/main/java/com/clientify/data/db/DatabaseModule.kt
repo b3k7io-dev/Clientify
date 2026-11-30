@@ -30,4 +30,7 @@ object DatabaseModule {
 
     @Provides
     fun provideTemplateDao(db: AppDatabase): TemplateDao = db.templateDao()
+
+    @Provides
+    fun provideOutreachLogDao(db: AppDatabase): OutreachLogDao = db.outreachLogDao()
 }

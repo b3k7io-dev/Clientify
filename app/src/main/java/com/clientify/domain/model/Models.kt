@@ -26,6 +26,7 @@ data class Contact(
     val contactType: String,
     val status: String = "queued",
     val notes: String = "",
+    val sentAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -35,6 +36,18 @@ data class MessageTemplate(
     val name: String,
     val body: String,
     val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "outreach_logs")
+data class OutreachLog(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val contactId: Long,
+    val channelTitle: String,
+    val contactValue: String,
+    val templateName: String,
+    val status: String, // "sent", "failed", "skipped"
+    val detail: String,
+    val timestamp: Long = System.currentTimeMillis()
 )
 
 data class YouTubeChannel(
@@ -48,7 +61,9 @@ data class YouTubeChannel(
     val publishedAt: String,
     val customUrl: String?,
     val extractedLinks: List<String> = emptyList(),
-    val linkSource: String = "none"
+    val linkSource: String = "none",
+    val linkInChannelDescription: Boolean = false,
+    val linkInRecentVideos: Boolean = false
 )
 
 data class SearchFilters(
@@ -67,4 +82,39 @@ data class QuotaInfo(
     val usedToday: Int,
     val remainingDaily: Int,
     val ptDate: String
+)
+
+data class CachedSearchBundle(
+    val query: String,
+    val cachedAt: Long,
+    val channels: List<YouTubeChannel>
+)
+
+sealed class TdAuthState {
+    data object Idle : TdAuthState()
+    data object NeedsCredentials : TdAuthState()
+    data object Initializing : TdAuthState()
+    data object WaitPhoneNumber : TdAuthState()
+    data class WaitCode(val phoneMasked: String) : TdAuthState()
+    data class WaitPassword(val hint: String) : TdAuthState()
+    data class Ready(
+        val userId: Long,
+        val displayName: String,
+        val username: String?,
+        val phone: String?
+    ) : TdAuthState()
+    data class Error(val message: String) : TdAuthState()
+}
+
+data class CampaignProgress(
+    val running: Boolean = false,
+    val stopRequested: Boolean = false,
+    val total: Int = 0,
+    val processed: Int = 0,
+    val sentCount: Int = 0,
+    val failedCount: Int = 0,
+    val currentContact: String? = null,
+    val delayRemainingSec: Int = 0,
+    val floodWaitSec: Int = 0,
+    val lastMessage: String = ""
 )

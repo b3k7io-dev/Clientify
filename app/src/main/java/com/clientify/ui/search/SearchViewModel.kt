@@ -2,9 +2,12 @@ package com.clientify.ui.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.clientify.data.db.ContactDao
 import com.clientify.data.db.SearchHistoryDao
 import com.clientify.data.prefs.PreferencesManager
 import com.clientify.data.repository.YouTubeRepository
+import com.clientify.data.util.TelegramLinkExtractor
+import com.clientify.domain.model.Contact
 import com.clientify.domain.model.SearchFilters
 import com.clientify.domain.model.SearchHistoryEntry
 import com.clientify.domain.model.YouTubeChannel
@@ -14,36 +17,48 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 
 data class SearchUiState(
     val query: String = "",
     val days: Int = 7,
-    val count: Int = 5,
+    val count: Int = 10,
     val minSubs: Int = 0,
     val maxSubs: Int? = null,
     val lang: String = "any",
     val requireChannelLink: Boolean = false,
     val requireRecentLink: Boolean = false,
     val results: List<YouTubeChannel> = emptyList(),
-    val stats: Triple<Int, Int, Int>? = null,
+    val stats: Triple<Int, Int, Int>? = null, // withTg, inDesc, inVideos
     val loading: Boolean = false,
     val error: String? = null,
     val quota: Triple<Int, Int, Int>? = null, // dailyLimit, usedToday, remaining
-    val advancedOpen: Boolean = false
+    val advancedOpen: Boolean = false,
+    val isFromCache: Boolean = false,
+    val cachedAt: Long? = null,
+    val harvestMessage: String? = null
 )
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val repository: YouTubeRepository,
     private val prefs: PreferencesManager,
-    private val searchHistoryDao: SearchHistoryDao
+    private val searchHistoryDao: SearchHistoryDao,
+    private val contactDao: ContactDao
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
 
     init {
+        loadQuota()
+        loadCachedSearchIfEmpty()
+    }
+
+    fun refreshQuota() {
         loadQuota()
     }
 
@@ -52,7 +67,7 @@ class SearchViewModel @Inject constructor(
             val limit = prefs.dailyLimit.first()
             val used = prefs.usedToday.first()
             val ptDate = prefs.ptDate.first()
-            val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
             val actualUsed = if (ptDate == today) used else 0
             if (ptDate != today) {
                 prefs.setPtDate(today)
@@ -64,13 +79,34 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    private fun loadCachedSearchIfEmpty() {
+        viewModelScope.launch {
+            val cached = prefs.cachedSearch.first() ?: return@launch
+            if (_uiState.value.results.isEmpty() && cached.channels.isNotEmpty()) {
+                val withTg = cached.channels.count { it.extractedLinks.isNotEmpty() }
+                val inDesc = cached.channels.count { it.linkInChannelDescription }
+                val inVid = cached.channels.count { it.linkInRecentVideos }
+                _uiState.value = _uiState.value.copy(
+                    query = cached.query,
+                    results = cached.channels,
+                    stats = Triple(withTg, inDesc, inVid),
+                    isFromCache = true,
+                    cachedAt = cached.cachedAt
+                )
+            }
+        }
+    }
+
     fun updateQuery(q: String) { _uiState.value = _uiState.value.copy(query = q) }
     fun updateDays(d: Int) { _uiState.value = _uiState.value.copy(days = d) }
     fun updateCount(c: Int) { _uiState.value = _uiState.value.copy(count = c) }
     fun updateMinSubs(m: Int) { _uiState.value = _uiState.value.copy(minSubs = m) }
     fun updateMaxSubs(m: Int?) { _uiState.value = _uiState.value.copy(maxSubs = m) }
     fun updateLang(l: String) { _uiState.value = _uiState.value.copy(lang = l) }
+    fun updateRequireChannelLink(v: Boolean) { _uiState.value = _uiState.value.copy(requireChannelLink = v) }
+    fun updateRequireRecentLink(v: Boolean) { _uiState.value = _uiState.value.copy(requireRecentLink = v) }
     fun toggleAdvanced() { _uiState.value = _uiState.value.copy(advancedOpen = !_uiState.value.advancedOpen) }
+    fun dismissHarvestMessage() { _uiState.value = _uiState.value.copy(harvestMessage = null) }
 
     fun search() {
         val state = _uiState.value
@@ -80,8 +116,7 @@ class SearchViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            _uiState.value = state.copy(loading = true, error = null)
-
+            _uiState.value = state.copy(loading = true, error = null, harvestMessage = null)
             val filters = SearchFilters(
                 query = state.query.trim(),
                 days = state.days,
@@ -95,14 +130,19 @@ class SearchViewModel @Inject constructor(
 
             val result = repository.searchChannels(filters)
             result.onSuccess { channels ->
-                val inDesc = channels.count { it.extractedLinks.isNotEmpty() }
+                val withTg = channels.count { it.extractedLinks.isNotEmpty() }
+                val inDesc = channels.count { it.linkInChannelDescription }
+                val inVid = channels.count { it.linkInRecentVideos }
+
                 _uiState.value = _uiState.value.copy(
                     results = channels,
-                    stats = Triple(inDesc, 0, channels.size - inDesc),
+                    stats = Triple(withTg, inDesc, inVid),
                     loading = false,
-                    error = null
+                    error = null,
+                    isFromCache = false,
+                    cachedAt = System.currentTimeMillis()
                 )
-                // Save to history
+
                 searchHistoryDao.insert(
                     SearchHistoryEntry(
                         query = filters.query,
@@ -116,7 +156,7 @@ class SearchViewModel @Inject constructor(
                         resultCount = channels.size
                     )
                 )
-                // Update quota
+
                 val used = prefs.usedToday.first() + 1
                 prefs.setUsedToday(used)
                 val limit = prefs.dailyLimit.first()
@@ -132,8 +172,79 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    fun harvestAllContacts() {
+        val channels = _uiState.value.results
+        if (channels.isEmpty()) return
+
+        viewModelScope.launch {
+            val existingUsernames = contactDao.getAllOnce()
+                .mapNotNull { TelegramLinkExtractor.normalizeUsername(it.contactValue)?.lowercase() }
+                .toMutableSet()
+
+            val toInsert = mutableListOf<Contact>()
+            for (ch in channels) {
+                for (link in ch.extractedLinks) {
+                    val username = TelegramLinkExtractor.normalizeUsername(link) ?: continue
+                    val key = username.lowercase()
+                    if (existingUsernames.add(key)) {
+                        toInsert.add(
+                            Contact(
+                                channelTitle = ch.title,
+                                contactValue = "@$username",
+                                contactType = "telegram",
+                                status = "queued",
+                                notes = "Источник: ${ch.linkSource} · Подп.: ${ch.subscriberCount}"
+                            )
+                        )
+                    }
+                }
+            }
+
+            if (toInsert.isNotEmpty()) {
+                contactDao.insertAll(toInsert)
+                _uiState.value = _uiState.value.copy(
+                    harvestMessage = "Добавлено ${toInsert.size} личных Telegram-контактов в базу"
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    harvestMessage = "Новых личных Telegram-контактов не найдено (или уже в базе)"
+                )
+            }
+        }
+    }
+
+    fun addSingleChannelContact(channel: YouTubeChannel, link: String) {
+        viewModelScope.launch {
+            val username = TelegramLinkExtractor.normalizeUsername(link)
+            val normalizedValue = if (username != null) "@$username" else link
+            val existing = contactDao.getAllOnce().any {
+                val u = TelegramLinkExtractor.normalizeUsername(it.contactValue)
+                if (username != null && u != null) u.equals(username, ignoreCase = true)
+                else it.contactValue.equals(normalizedValue, ignoreCase = true)
+            }
+            if (existing) {
+                _uiState.value = _uiState.value.copy(
+                    harvestMessage = "$normalizedValue уже есть в базе контактов"
+                )
+            } else {
+                contactDao.insert(
+                    Contact(
+                        channelTitle = channel.title,
+                        contactValue = normalizedValue,
+                        contactType = "telegram",
+                        status = "queued",
+                        notes = "Источник: ${channel.linkSource} · Подп.: ${channel.subscriberCount}"
+                    )
+                )
+                _uiState.value = _uiState.value.copy(
+                    harvestMessage = "Контакт $normalizedValue сохранён"
+                )
+            }
+        }
+    }
+
     fun clearResults() {
-        _uiState.value = _uiState.value.copy(results = emptyList(), stats = null)
+        _uiState.value = _uiState.value.copy(results = emptyList(), stats = null, isFromCache = false)
     }
 
     fun retry() {
