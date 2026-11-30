@@ -6,8 +6,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -31,8 +31,8 @@ import com.clientify.ui.settings.SettingsScreen
 
 sealed class Screen(val route: String, val title: String, val icon: ImageVector) {
     data object Search : Screen("search", "Поиск", Icons.Filled.Search)
-    data object History : Screen("history", "История", Icons.Filled.AccessTime)
-    data object Contacts : Screen("contacts", "Контакты", Icons.Filled.Group)
+    data object History : Screen("history", "История", Icons.Filled.List)
+    data object Contacts : Screen("contacts", "Контакты", Icons.Filled.Person)
     data object Settings : Screen("settings", "Настройки", Icons.Filled.Settings)
 }
 
