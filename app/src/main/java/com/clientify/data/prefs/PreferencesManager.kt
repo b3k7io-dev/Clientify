@@ -71,7 +71,7 @@ class PreferencesManager(private val context: Context) {
     }
 
     suspend fun setYoutubeApiKey(key: String) {
-        val clean = key.replace(Regex("""[\"'\\s\\u200B-\\u200D\\uFEFF]"""), "").trim()
+        val clean = key.filter { !it.isWhitespace() && it != '"' && it != '\'' && it != '\u200B' && it != '\u200C' && it != '\u200D' && it != '\uFEFF' }
         context.dataStore.edit { it[YOUTUBE_API_KEY] = clean }
     }
 

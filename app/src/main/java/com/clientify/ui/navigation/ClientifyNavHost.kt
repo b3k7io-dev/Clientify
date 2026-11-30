@@ -1,14 +1,10 @@
 package com.clientify.ui.navigation
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -17,19 +13,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -38,10 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -52,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -67,14 +63,16 @@ import com.clientify.ui.history.HistoryScreen
 import com.clientify.ui.search.SearchScreen
 import com.clientify.ui.settings.SettingsScreen
 import com.clientify.ui.theme.AccentBlue
-import com.clientify.ui.theme.AccentPurple
+import com.clientify.ui.theme.Border
+import com.clientify.ui.theme.BorderLight
+import com.clientify.ui.theme.TextMuted
 
 sealed class Screen(val route: String, val title: String, val icon: ImageVector) {
-    data object Search : Screen("search", "Поиск", Icons.Filled.Search)
-    data object History : Screen("history", "История", Icons.Filled.History)
-    data object Contacts : Screen("contacts", "Лиды", Icons.Filled.People)
-    data object Broadcast : Screen("broadcast", "Рассылка", Icons.Filled.Send)
-    data object Settings : Screen("settings", "Опции", Icons.Filled.Tune)
+    object Search : Screen("search", "Поиск", Icons.Default.Search)
+    object History : Screen("history", "История", Icons.Default.History)
+    object Contacts : Screen("contacts", "Лиды", Icons.Default.People)
+    object Broadcast : Screen("broadcast", "Рассылка", Icons.Default.Send)
+    object Settings : Screen("settings", "Опции", Icons.Default.Settings)
 }
 
 val bottomNavItems = listOf(
@@ -86,7 +84,8 @@ val bottomNavItems = listOf(
 )
 
 @Composable
-fun ClientifyNavHost(navController: NavHostController = rememberNavController()) {
+fun ClientifyNavHost() {
+    val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val context = LocalContext.current
@@ -95,11 +94,27 @@ fun ClientifyNavHost(navController: NavHostController = rememberNavController())
     )
 
     MeshBackground {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            bottomBar = {
+                NativeBottomNavBar(
+                    items = bottomNavItems,
+                    currentRoute = currentRoute,
+                    onSelect = { screen ->
+                        navController.navigate(screen.route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                )
+            }
+        ) { innerPadding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
+                    .padding(bottom = innerPadding.calculateBottomPadding())
             ) {
                 AnimatedVisibility(
                     visible = !isOnline,
@@ -107,13 +122,12 @@ fun ClientifyNavHost(navController: NavHostController = rememberNavController())
                 ) {
                     OfflineStatusBanner()
                 }
-
                 NavHost(
                     navController = navController,
                     startDestination = Screen.Search.route,
                     modifier = Modifier.weight(1f),
-                    enterTransition = { fadeIn(animationSpec = tween(220)) },
-                    exitTransition = { fadeOut(animationSpec = tween(220)) }
+                    enterTransition = { fadeIn(animationSpec = tween(180)) },
+                    exitTransition = { fadeOut(animationSpec = tween(180)) }
                 ) {
                     composable(Screen.Search.route) {
                         val entryQuery = navController.currentBackStackEntry
@@ -142,159 +156,87 @@ fun ClientifyNavHost(navController: NavHostController = rememberNavController())
                     composable(Screen.Settings.route) { SettingsScreen() }
                 }
             }
-
-            // Floating iPhone-style Liquid Glass Bottom Dock
-            LiquidFloatingDock(
-                items = bottomNavItems,
-                currentRoute = currentRoute,
-                onSelect = { screen ->
-                    navController.navigate(screen.route) {
-                        popUpTo(navController.graph.startDestinationId) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            )
         }
     }
 }
 
+/**
+ * Anchored opaque-frosted bottom navigation bar inside Scaffold.bottomBar
+ * so scrollable content never bleeds through behind tab icons and labels.
+ */
 @Composable
-private fun LiquidFloatingDock(
+private fun NativeBottomNavBar(
     items: List<Screen>,
     currentRoute: String?,
-    onSelect: (Screen) -> Unit,
-    modifier: Modifier = Modifier
+    onSelect: (Screen) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val dockShape = RoundedCornerShape(32.dp)
+    val barBg = if (isDark) Color(0xFF0C0E13) else Color(0xFFFAFAFC)
+    val topDivider = if (isDark) Border else BorderLight
 
-    val dockBg = if (isDark) {
-        Brush.linearGradient(
-            listOf(
-                Color(0xD910121B),
-                Color(0xCC090A0F)
-            )
-        )
-    } else {
-        Brush.linearGradient(
-            listOf(
-                Color(0xEEFFFFFF),
-                Color(0xDCF1F5F9)
-            )
-        )
-    }
-
-    val dockRim = Brush.linearGradient(
-        colors = listOf(
-            Color.White.copy(alpha = if (isDark) 0.42f else 0.95f),
-            Color.White.copy(alpha = if (isDark) 0.10f else 0.45f),
-            Color.White.copy(alpha = if (isDark) 0.24f else 0.85f)
-        ),
-        start = Offset(0f, 0f),
-        end = Offset(1000f, 200f)
-    )
-
-    Row(
-        modifier = modifier
+    Column(
+        modifier = Modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 20.dp,
-                shape = dockShape,
-                ambientColor = AccentBlue.copy(alpha = 0.18f),
-                spotColor = Color.Black.copy(alpha = 0.55f)
-            )
-            .clip(dockShape)
-            .background(dockBg)
-            .border(width = 1.dp, brush = dockRim, shape = dockShape)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .background(barBg)
+            .navigationBarsPadding()
     ) {
-        items.forEach { screen ->
-            val selected = currentRoute == screen.route
-            val scale by animateFloatAsState(
-                targetValue = if (selected) 1.04f else 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium
-                ),
-                label = "dockItemScale"
-            )
-            val pillShape = RoundedCornerShape(24.dp)
-            val itemInteraction = remember { MutableInteractionSource() }
+        HorizontalDivider(thickness = 0.75.dp, color = topDivider)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { screen ->
+                val selected = currentRoute == screen.route
+                val itemInteraction = remember { MutableInteractionSource() }
+                val activeColor = if (isDark) Color.White else AccentBlue
+                val inactiveColor = if (isDark) TextMuted else Color(0xFF6B7280)
 
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .scale(scale)
-                    .clip(pillShape)
-                    .then(
-                        if (selected) {
-                            Modifier
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            AccentBlue.copy(alpha = if (isDark) 0.28f else 0.18f),
-                                            AccentPurple.copy(alpha = if (isDark) 0.24f else 0.14f)
-                                        )
-                                    )
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    brush = Brush.linearGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = if (isDark) 0.45f else 0.9f),
-                                            AccentBlue.copy(alpha = 0.50f)
-                                        )
-                                    ),
-                                    shape = pillShape
-                                )
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .clickable(
-                        interactionSource = itemInteraction,
-                        indication = null
-                    ) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelect(screen)
-                    }
-                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(
+                            interactionSource = itemInteraction,
+                            indication = null
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(screen)
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = screen.icon,
-                        contentDescription = screen.title,
-                        tint = if (selected) {
-                            if (isDark) Color.White else AccentBlue
-                        } else {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                        },
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = screen.title,
-                        fontSize = 10.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) {
-                            if (isDark) Color.White else AccentBlue
-                        } else {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        // Subtle top accent bar for active tab (no bulky pill bubble)
+                        Box(
+                            modifier = Modifier
+                                .width(20.dp)
+                                .height(2.5.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (selected) AccentBlue else Color.Transparent)
+                        )
+                        Icon(
+                            imageVector = screen.icon,
+                            contentDescription = screen.title,
+                            tint = if (selected) activeColor else inactiveColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = screen.title,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) activeColor else inactiveColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

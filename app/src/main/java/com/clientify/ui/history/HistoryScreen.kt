@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -43,7 +42,7 @@ import com.clientify.domain.model.SearchHistoryEntry
 import com.clientify.ui.components.EmptyIllustrationType
 import com.clientify.ui.components.EmptyStateCard
 import com.clientify.ui.components.GlassCard
-import com.clientify.ui.components.LiquidChip
+import com.clientify.ui.components.SecondaryButton
 import com.clientify.ui.components.StaggeredItem
 import com.clientify.ui.components.SwipeToDeleteContainer
 import com.clientify.ui.theme.AccentBlue
@@ -84,8 +83,8 @@ fun HistoryScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp)
         ) {
             item {
                 Row(
@@ -93,23 +92,16 @@ fun HistoryScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = "История поисков",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Нажмите на запрос для повторного поиска",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                    }
+                    Text(
+                        text = "История",
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold
+                    )
                     if (history.isNotEmpty()) {
-                        LiquidChip(
-                            label = "Экспорт JSON",
-                            selected = false,
-                            onClick = { exportLauncher.launch("clientify_history.json") }
+                        SecondaryButton(
+                            text = "Экспорт JSON",
+                            onClick = { exportLauncher.launch("clientify_history.json") },
+                            tint = AccentBlue
                         )
                     }
                 }
@@ -117,7 +109,7 @@ fun HistoryScreen(
 
             exportMessage?.let { msg ->
                 item {
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = 12.dp) {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp, contentPadding = 12.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -137,7 +129,7 @@ fun HistoryScreen(
                     EmptyStateCard(
                         type = EmptyIllustrationType.HISTORY,
                         title = "История поисков пуста",
-                        subtitle = "Выполняйте поиск YouTube-каналов, и все запросы автоматически сохранятся здесь."
+                        subtitle = "Выполненные поисковые запросы автоматически сохраняются здесь для быстрого повтора."
                     )
                 }
             } else {
@@ -149,7 +141,7 @@ fun HistoryScreen(
                         SwipeToDeleteContainer(onDelete = { viewModel.delete(entry) }) {
                             GlassCard(
                                 modifier = Modifier.fillMaxWidth(),
-                                cornerRadius = 22.dp,
+                                cornerRadius = 16.dp,
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onRerunHistory(entry)
@@ -169,19 +161,22 @@ fun HistoryScreen(
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
                                             text = "Найдено: ${entry.resultCount} · ${formatDate(entry.createdAt)}",
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                             color = TextSecondary
                                         )
                                         Text(
-                                            text = "Период: ${entry.days}д · Лимит: ${entry.count} · Язык: ${entry.lang}",
+                                            text = "${entry.days} дн · Лимит ${entry.count} · Язык ${entry.lang}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TextMuted
                                         )
                                     }
-                                    IconButton(onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onRerunHistory(entry)
-                                    }) {
+                                    IconButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onRerunHistory(entry)
+                                        },
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
                                         Icon(
                                             imageVector = Icons.Default.Replay,
                                             contentDescription = "Повторить",

@@ -25,7 +25,7 @@ class YouTubeRepository @Inject constructor(
     private val prefs: PreferencesManager
 ) {
     private fun sanitizeKey(raw: String): String {
-        return raw.replace(Regex("""["'\s\u200B-\u200D\uFEFF]"""), "").trim()
+        return raw.filter { !it.isWhitespace() && it != '"' && it != '\'' && it != '\u200B' && it != '\u200C' && it != '\u200D' && it != '\uFEFF' }
     }
 
     suspend fun validateApiKey(rawKey: String): Result<String> {
