@@ -8,7 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,10 +28,11 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
     var showAddContact by remember { mutableStateOf(false) }
     var showAddTemplate by remember { mutableStateOf(false) }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
-        uri?.let { CsvExporter.writeCsv(androidx.compose.ui.platform.LocalContext.current, it, contacts) }
+        uri?.let { CsvExporter.writeCsv(context, it, contacts) }
     }
 
     Column(
@@ -111,7 +112,7 @@ private fun ContactsTab(
                     modifier = Modifier.weight(1f),
                     enabled = contacts.isNotEmpty()
                 ) {
-                    Icon(Icons.Default.Download, contentDescription = null)
+                    Icon(Icons.Default.Share, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Экспорт CSV")
                 }
