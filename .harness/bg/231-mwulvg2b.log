@@ -1,0 +1,78 @@
+2026-11-24T12:30:00Z INF Thank you for trying Cloudflare Tunnel. Doing so, without a Cloudflare account, is a quick way to experiment and try it out. However, be aware that these account-less Tunnels have no uptime guarantee, are subject to the Cloudflare Online Services Terms of Use (https://www.cloudflare.com/website-terms/), and Cloudflare reserves the right to investigate your use of Tunnels for violations of such terms. If you intend to use Tunnels in production you should use a pre-created named tunnel by following: https://developers.cloudflare.com/cloudflare-one/connections/connect-apps
+2026-11-24T12:30:00Z INF Requesting new quick Tunnel on trycloudflare.com...
+2026-11-24T12:30:06Z INF +--------------------------------------------------------------------------------------------+
+2026-11-24T12:30:06Z INF |  Your quick Tunnel has been created! Visit it at (it may take some time to be reachable):  |
+2026-11-24T12:30:06Z INF |  https://wet-interventions-specialists-coaching.trycloudflare.com                          |
+2026-11-24T12:30:06Z INF +--------------------------------------------------------------------------------------------+
+2026-11-24T12:30:06Z INF Cannot determine default configuration path. No file [config.yml config.yaml] in [~/.cloudflared ~/.cloudflare-warp ~/cloudflare-warp /etc/cloudflared /usr/local/etc/cloudflared]
+2026-11-24T12:30:06Z INF Version 2026.11.0 (Checksum 9f6886ee14a62b2ac53e2bd7f9967eccf369da00f337a10cd89b22dae5bf18f0)
+2026-11-24T12:30:06Z INF GOOS: android, GOVersion: go1.27.4, GoArch: arm64
+2026-11-24T12:30:06Z INF Settings: map[ha-connections:1 no-autoupdate:true protocol:quic url:http://localhost:3000]
+2026-11-24T12:30:06Z ERR Failed to fetch features, default to disable error="lookup cfd-features.argotunnel.com on [::1]:53: read udp [::1]:43067->[::1]:53: read: connection refused"
+2026-11-24T12:30:06Z INF Generated Connector ID: 7a658279-e94f-47b1-86ce-a5810f3feb21
+2026-11-24T12:30:06Z INF Initial protocol quic
+2026-11-24T12:30:06Z INF ICMP proxy will use 192.168.1.2 as source for IPv4
+2026-11-24T12:30:06Z INF ICMP proxy will use :: as source for IPv6
+2026-11-24T12:30:06Z WRN The user running cloudflared process has a GID (group ID) that is not within ping_group_range. You might need to add that user to a group within that range, or instead update the range to encompass a group the user is already in by modifying /proc/sys/net/ipv4/ping_group_range. Otherwise cloudflared will not be able to ping this network error="open /proc/sys/net/ipv4/ping_group_range: permission denied"
+2026-11-24T12:30:06Z INF ICMP proxy will use 192.168.1.2 as source for IPv4
+2026-11-24T12:30:06Z INF ICMP proxy will use :: as source for IPv6
+2026-11-24T12:30:06Z INF Starting metrics server on 127.0.0.1:20241/metrics
+2026-11-24T12:30:07Z INF Tunnel connection curve preferences: [X25519MLKEM768 CurveID(65074) CurveP256] connIndex=0 event=0 ip=198.41.200.53
+2026-11-24T12:30:07Z ERR Failed to initialize DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:40325->[::1]:53: read: connection refused"
+2026-11-24T12:30:07Z INF Registered tunnel connection connIndex=0 connection=e738976f-ed28-44af-8238-dbfd9b667dc5 event=0 ip=198.41.200.53 location=dme01 protocol=quic
+2026-11-24T12:30:13Z INF +-------------------------------------------------------------------------------------+
+2026-11-24T12:30:13Z INF |                               CONNECTIVITY PRE-CHECKS                               |
+2026-11-24T12:30:13Z INF +-------------------------------------------------------------------------------------+
+2026-11-24T12:30:13Z INF |  COMPONENT         TARGET                     STATUS  DETAILS                       |
+2026-11-24T12:30:13Z INF |  DNS Resolution    region1.v2.argotunnel.com  PASS    DNS Resolved successfully     |
+2026-11-24T12:30:13Z INF |  DNS Resolution    region2.v2.argotunnel.com  PASS    DNS Resolved successfully     |
+2026-11-24T12:30:13Z INF |  UDP Connectivity  region1.v2.argotunnel.com  PASS    QUIC connection successful    |
+2026-11-24T12:30:13Z INF |  UDP Connectivity  region2.v2.argotunnel.com  PASS    QUIC connection successful    |
+2026-11-24T12:30:13Z INF |  TCP Connectivity  region1.v2.argotunnel.com  PASS    HTTP/2 connection successful  |
+2026-11-24T12:30:13Z INF |  TCP Connectivity  region2.v2.argotunnel.com  PASS    HTTP/2 connection successful  |
+2026-11-24T12:30:13Z INF |  Cloudflare API    api.cloudflare.com:443     PASS    API is reachable              |
+2026-11-24T12:30:13Z INF |                                                                                     |
+2026-11-24T12:30:13Z INF |  SUMMARY: Environment is healthy. cloudflared will use 'quic' as primary protocol.  |
+2026-11-24T12:30:13Z INF +-------------------------------------------------------------------------------------+
+2026-11-24T12:30:13Z INF precheck component="DNS Resolution" details="DNS Resolved successfully" run_id=1b244e6a-918b-4eac-9a21-ea08bac56cb3 status=pass target=region1.v2.argotunnel.com
+2026-11-24T12:30:13Z INF precheck component="DNS Resolution" details="DNS Resolved successfully" run_id=1b244e6a-918b-4eac-9a21-ea08bac56cb3 status=pass target=region2.v2.argotunnel.com
+2026-11-24T12:30:13Z INF precheck component="UDP Connectivity" details="QUIC connection successful" run_id=1b244e6a-918b-4eac-9a21-ea08bac56cb3 status=pass target=region1.v2.argotunnel.com
+2026-11-24T12:30:13Z INF precheck component="UDP Connectivity" details="QUIC connection successful" run_id=1b244e6a-918b-4eac-9a21-ea08bac56cb3 status=pass target=region2.v2.argotunnel.com
+2026-11-24T12:30:13Z INF precheck component="TCP Connectivity" details="HTTP/2 connection successful" run_id=1b244e6a-918b-4eac-9a21-ea08bac56cb3 status=pass target=region1.v2.argotunnel.com
+2026-11-24T12:30:13Z INF precheck component="TCP Connectivity" details="HTTP/2 connection successful" run_id=1b244e6a-918b-4eac-9a21-ea08bac56cb3 status=pass target=region2.v2.argotunnel.com
+2026-11-24T12:30:13Z INF precheck component="Cloudflare API" details="API is reachable" run_id=1b244e6a-918b-4eac-9a21-ea08bac56cb3 status=pass target=api.cloudflare.com:443
+2026-11-24T12:30:13Z INF precheck complete hard_fail=false run_id=1b244e6a-918b-4eac-9a21-ea08bac56cb3 suggested_protocol=quic
+2026-11-24T12:35:07Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:50427->[::1]:53: read: connection refused"
+2026-11-24T12:40:07Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:32931->[::1]:53: read: connection refused"
+2026-11-24T12:45:07Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:49879->[::1]:53: read: connection refused"
+2026-11-24T12:50:07Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:59565->[::1]:53: read: connection refused"
+2026-11-24T12:55:07Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:36340->[::1]:53: read: connection refused"
+2026-11-24T13:00:07Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:43263->[::1]:53: read: connection refused"
+2026-11-24T13:05:07Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:47031->[::1]:53: read: connection refused"
+2026-11-24T13:10:07Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:55163->[::1]:53: read: connection refused"
+2026-11-24T13:15:07Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:48366->[::1]:53: read: connection refused"
+2026-11-24T13:20:07Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:37524->[::1]:53: read: connection refused"
+2026-11-24T13:25:08Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:57211->[::1]:53: read: connection refused"
+2026-11-24T13:30:06Z ERR Failed to refresh feature selector error="lookup cfd-features.argotunnel.com on [::1]:53: read udp [::1]:53263->[::1]:53: read: connection refused"
+2026-11-24T13:30:08Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:52365->[::1]:53: read: connection refused"
+2026-11-24T13:35:10Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:57758->[::1]:53: read: connection refused"
+2026-11-24T13:40:10Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:51025->[::1]:53: read: connection refused"
+2026-11-24T13:45:10Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:53298->[::1]:53: read: connection refused"
+2026-11-24T13:50:10Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:46127->[::1]:53: read: connection refused"
+2026-11-24T13:55:10Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:33564->[::1]:53: read: connection refused"
+2026-11-24T14:00:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:39144->[::1]:53: read: connection refused"
+2026-11-24T14:05:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:41451->[::1]:53: read: connection refused"
+2026-11-24T14:10:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:44884->[::1]:53: read: connection refused"
+2026-11-24T14:15:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:43783->[::1]:53: read: connection refused"
+2026-11-24T14:20:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:56943->[::1]:53: read: connection refused"
+2026-11-24T14:25:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:35327->[::1]:53: read: connection refused"
+2026-11-24T14:30:06Z ERR Failed to refresh feature selector error="lookup cfd-features.argotunnel.com on [::1]:53: read udp [::1]:52674->[::1]:53: read: connection refused"
+2026-11-24T14:30:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:48526->[::1]:53: read: connection refused"
+2026-11-24T14:35:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:60976->[::1]:53: read: connection refused"
+2026-11-24T14:40:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:46335->[::1]:53: read: connection refused"
+2026-11-24T14:45:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:53611->[::1]:53: read: connection refused"
+2026-11-24T14:50:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:40965->[::1]:53: read: connection refused"
+2026-11-24T14:55:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:58752->[::1]:53: read: connection refused"
+2026-11-24T15:00:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:39074->[::1]:53: read: connection refused"
+2026-11-24T15:05:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:43135->[::1]:53: read: connection refused"
+2026-11-24T15:10:11Z ERR Failed to refresh DNS local resolver error="lookup region1.v2.argotunnel.com on [::1]:53: read udp [::1]:37072->[::1]:53: read: connection refused"

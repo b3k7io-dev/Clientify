@@ -1,0 +1,4 @@
+(node:18787) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[ClientFy Bot] @ClientFy_Robot запущен (long polling)
+ClientFy server listening on http://0.0.0.0:3000

@@ -1,0 +1,15 @@
+(node:18196) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[ClientFy Bot] @ClientFy_Robot запущен (long polling)
+ClientFy server listening on http://0.0.0.0:3000
+[API] GET /api/auth/status -> 200 (64ms)
+[API] POST /api/auth/telegram-webapp -> 200 (364ms)
+[API] GET /api/auth/status -> 200 (47ms)
+[API] GET /api/history -> 200 (46ms)
+[API] GET /api/outreach -> 200 (57ms)
+[API] GET /api/outreach -> 304 (24ms)
+[API] GET /api/payments/my -> 200 (34ms)
+[API] GET /api/plans -> 200 (50ms)
+[API] POST /api/payments/stars/create -> 201 (291ms)
+[API] GET /api/payments/stars/st_73e14f5019fa -> 200 (75ms)
+[API] GET /api/payments/stars/st_73e14f5019fa -> 200 (28ms)

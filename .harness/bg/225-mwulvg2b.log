@@ -1,0 +1,29 @@
+(node:31320) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[ClientFy Bot] @demov2clientfybot запущен (long polling)
+ClientFy server listening on http://0.0.0.0:3000
+[API] GET /api/auth/status -> 200 (19ms)
+[ClientFy MTProto] TELEGRAM_API_ID/TELEGRAM_API_HASH not configured in environment.
+[API] POST /api/auth/telegram-phone/send-code -> 400 (16ms)
+[ClientFy MTProto] TELEGRAM_API_ID/TELEGRAM_API_HASH not configured in environment.
+[API] POST /api/auth/telegram-phone/send-code -> 400 (2ms)
+[ClientFy MTProto] TELEGRAM_API_ID/TELEGRAM_API_HASH not configured in environment.
+[API] POST /api/auth/telegram-phone/send-code -> 400 (4ms)
+[ClientFy MTProto] TELEGRAM_API_ID/TELEGRAM_API_HASH not configured in environment.
+[API] POST /api/auth/telegram-phone/send-code -> 400 (4ms)
+[ClientFy MTProto] TELEGRAM_API_ID/TELEGRAM_API_HASH not configured in environment.
+[API] POST /api/auth/telegram-phone/send-code -> 400 (3ms)
+[ClientFy MTProto] TELEGRAM_API_ID/TELEGRAM_API_HASH not configured in environment.
+[API] POST /api/auth/telegram-phone/send-code -> 400 (3ms)
+[API] POST /api/auth/login -> 401 (16ms)
+[API] POST /api/auth/register -> 201 (220ms)
+[API] GET /api/auth/status -> 200 (31ms)
+[API] POST /api/telegram/link-code -> 200 (17ms)
+[API] POST /api/telegram/link-code -> 200 (12ms)
+[API] POST /api/telegram/link-code -> 200 (14ms)
+[API] POST /api/telegram/link-code -> 200 (13ms)
+[API] POST /api/telegram/link-code -> 200 (13ms)
+[API] GET /api/auth/status -> 200 (17ms)
+[API] GET /api/auth/status -> 304 (12ms)
+[API] GET /api/outreach -> 200 (64ms)
+[API] GET /api/outreach -> 304 (16ms)
