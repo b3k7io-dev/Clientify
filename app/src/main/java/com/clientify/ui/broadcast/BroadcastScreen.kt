@@ -148,7 +148,7 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Пауза: $delayMin–$delayMaxс",
+                            text = "Пауза: $delayMin–${delayMax} с",
                             style = MaterialTheme.typography.labelSmall,
                             color = AccentBlue
                         )
