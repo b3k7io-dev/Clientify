@@ -183,14 +183,18 @@ fun SearchScreen(viewModel: SearchViewModel = hiltViewModel()) {
         itemsIndexed(state.results) { index, channel ->
             AnimatedVisibility(
                 visible = true,
-                enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessLow)) +
-                        slideInVertically(
-                            initialOffsetY = { it },
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessLow
-                            )
-                        )
+                enter = fadeIn(
+                    animationSpec = spring(
+                        stiffness = Spring.StiffnessLow,
+                        dampingRatio = Spring.DampingRatioNoBouncy
+                    )
+                ) + slideInVertically(
+                    initialOffsetY = { it },
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessLow
+                    )
+                )
             ) {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column {

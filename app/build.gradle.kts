@@ -79,6 +79,7 @@ dependencies {
 
     // Coil (image loading)
     implementation("io.coil-kt:coil-compose:2.5.0")
+    implementation("androidx.core:core-splashscreen:1.0.1")
 
     // Debug
     debugImplementation("androidx.compose.ui:ui-tooling")

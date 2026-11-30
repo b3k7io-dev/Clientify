@@ -13,6 +13,7 @@ import com.clientify.ui.theme.TextMuted
 fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val apiKey by viewModel.apiKey.collectAsState()
     val saved by viewModel.saved.collectAsState()
+    val themeMode by viewModel.themeMode.collectAsState()
 
     Column(
         modifier = Modifier
@@ -52,6 +53,35 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (saved) "Сохранено ✓" else "Сохранить")
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column {
+                Text(
+                    text = "Тема оформления",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = themeMode == "dark",
+                        onClick = { viewModel.setThemeMode("dark") },
+                        label = { Text("Тёмная") }
+                    )
+                    FilterChip(
+                        selected = themeMode == "light",
+                        onClick = { viewModel.setThemeMode("light") },
+                        label = { Text("Светлая") }
+                    )
+                    FilterChip(
+                        selected = themeMode == "system",
+                        onClick = { viewModel.setThemeMode("system") },
+                        label = { Text("Системная") }
+                    )
                 }
             }
         }

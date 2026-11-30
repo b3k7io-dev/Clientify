@@ -21,9 +21,13 @@ class SettingsViewModel @Inject constructor(
     private val _saved = MutableStateFlow(false)
     val saved: StateFlow<Boolean> = _saved.asStateFlow()
 
+    private val _themeMode = MutableStateFlow("dark")
+    val themeMode: StateFlow<String> = _themeMode.asStateFlow()
+
     init {
         viewModelScope.launch {
             _apiKey.value = prefs.youtubeApiKey.first()
+            _themeMode.value = prefs.themeMode.first()
         }
     }
 
@@ -36,6 +40,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             prefs.setYoutubeApiKey(_apiKey.value)
             _saved.value = true
+        }
+    }
+
+    fun setThemeMode(mode: String) {
+        viewModelScope.launch {
+            prefs.setThemeMode(mode)
+            _themeMode.value = mode
         }
     }
 }
