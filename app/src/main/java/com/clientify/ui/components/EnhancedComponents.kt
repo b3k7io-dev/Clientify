@@ -1,10 +1,14 @@
 package com.clientify.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-$imp
-$imp
-$imp
-$imp
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+
+
+
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
