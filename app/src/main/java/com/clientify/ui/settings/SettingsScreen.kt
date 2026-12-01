@@ -1,5 +1,8 @@
 package com.clientify.ui.settings
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -124,7 +127,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SectionKicker("YouTube Data API v3")
-                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                GlassCard(modifier = Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)), cornerRadius = 16.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         AppTextField(
                             value = apiKey,
@@ -187,7 +190,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SectionKicker("Telegram MTProto (TDLib)")
-                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                GlassCard(modifier = Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)), cornerRadius = 16.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         AppTextField(
                             value = tgApiId,
@@ -229,7 +232,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SectionKicker("Параметры рассылки")
-                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                GlassCard(modifier = Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)), cornerRadius = 16.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AppTextField(
@@ -295,7 +298,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SectionKicker("Квота и оформление")
-                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                GlassCard(modifier = Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)), cornerRadius = 16.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

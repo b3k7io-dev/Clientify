@@ -2,6 +2,9 @@ package com.clientify.ui.broadcast
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -150,7 +153,7 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SectionKicker("Запуск кампании")
-                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                GlassCard(modifier = Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)), cornerRadius = 16.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -415,7 +418,7 @@ private fun TdLibAuthCard(
     var codeInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
 
-    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+    GlassCard(modifier = Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)), cornerRadius = 16.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (authState) {
                 is TdAuthState.NeedsCredentials -> {

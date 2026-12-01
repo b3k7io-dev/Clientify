@@ -3,6 +3,7 @@ package com.clientify.data.telegram
 import android.content.Context
 import android.os.Build
 import com.clientify.data.prefs.PreferencesManager
+import com.clientify.data.util.MediaPrivacyHelper
 import com.clientify.data.util.TelegramLinkExtractor
 import com.clientify.domain.model.TdAuthState
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -108,7 +109,9 @@ class TdLibManager @Inject constructor(
                     }
                     val dbKey = prefs.getOrCreateTdlibDbKey()
                     val dbDir = File(context.filesDir, "tdlib_db").apply { mkdirs() }
+                    MediaPrivacyHelper.ensureDirNoMedia(dbDir)
                     val filesDir = File(context.filesDir, "tdlib_files").apply { mkdirs() }
+                    MediaPrivacyHelper.ensureDirNoMedia(filesDir)
 
                     val params = TdApi.SetTdlibParameters().apply {
                         useTestDc = false

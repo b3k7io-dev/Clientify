@@ -1,6 +1,10 @@
 package com.clientify.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+$imp
+$imp
+$imp
+$imp
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -192,7 +196,7 @@ fun AppTextField(
 }
 
 /**
- * Compact iOS/Linear-style unified segmented control replacing scattered pill clouds.
+ * Compact iOS/Linear-style unified segmented control with smooth spring-sliding thumb.
  */
 @Composable
 fun <T> SegmentedControl(
@@ -207,45 +211,69 @@ fun <T> SegmentedControl(
     val trackBorder = if (isDark) Border else BorderLight
     val activeBg = if (isDark) Color(0xFF222734) else Color.White
     val activeBorder = if (isDark) Color(0xFF343B4E) else Color(0xFFD6DAE3)
+    val selectedIdx = options.indexOfFirst { it.first == selected }
 
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(11.dp))
             .background(trackColor)
             .border(1.dp, trackBorder, RoundedCornerShape(11.dp))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+            .padding(3.dp)
     ) {
-        options.forEach { (value, label) ->
-            val isSelected = value == selected
+        val segWidth = if (options.isNotEmpty()) maxWidth / options.size else maxWidth
+        if (selectedIdx >= 0) {
+            val thumbOffset by animateDpAsState(
+                targetValue = segWidth * selectedIdx,
+                animationSpec = spring(
+                    dampingRatio = 0.84f,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "segThumbOffset"
+            )
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 36.dp)
+                    .offset(x = thumbOffset)
+                    .width(segWidth)
+                    .height(36.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .then(
-                        if (isSelected) {
-                            Modifier
-                                .background(activeBg)
-                                .border(0.75.dp, activeBorder, RoundedCornerShape(8.dp))
-                        } else Modifier
-                    )
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelect(value)
-                    }
-                    .padding(horizontal = 6.dp, vertical = 7.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    .background(activeBg)
+                    .border(0.75.dp, activeBorder, RoundedCornerShape(8.dp))
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            options.forEach { (value, label) ->
+                val isSelected = value == selected
+                val textColor by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.onSurface else TextSecondary,
+                    animationSpec = tween(180),
+                    label = "segTextColor"
                 )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(value)
+                        }
+                        .padding(horizontal = 6.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

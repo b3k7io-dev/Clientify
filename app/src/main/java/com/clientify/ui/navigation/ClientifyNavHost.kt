@@ -1,14 +1,25 @@
 package com.clientify.ui.navigation
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -39,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -83,6 +96,11 @@ val bottomNavItems = listOf(
     Screen.Settings
 )
 
+private fun routeIndex(route: String?): Int {
+    val idx = bottomNavItems.indexOfFirst { it.route == route }
+    return if (idx >= 0) idx else 0
+}
+
 @Composable
 fun ClientifyNavHost() {
     val navController = rememberNavController()
@@ -126,8 +144,38 @@ fun ClientifyNavHost() {
                     navController = navController,
                     startDestination = Screen.Search.route,
                     modifier = Modifier.weight(1f),
-                    enterTransition = { fadeIn(animationSpec = tween(180)) },
-                    exitTransition = { fadeOut(animationSpec = tween(180)) }
+                    enterTransition = {
+                        val from = routeIndex(initialState.destination.route)
+                        val to = routeIndex(targetState.destination.route)
+                        val dir = if (to >= from) 1 else -1
+                        slideInHorizontally(
+                            animationSpec = tween(320, easing = FastOutSlowInEasing),
+                            initialOffsetX = { fullWidth -> dir * (fullWidth / 5) }
+                        ) + fadeIn(tween(280, easing = FastOutSlowInEasing)) +
+                            scaleIn(initialScale = 0.985f, animationSpec = tween(280, easing = FastOutSlowInEasing))
+                    },
+                    exitTransition = {
+                        val from = routeIndex(initialState.destination.route)
+                        val to = routeIndex(targetState.destination.route)
+                        val dir = if (to >= from) 1 else -1
+                        slideOutHorizontally(
+                            animationSpec = tween(260, easing = FastOutSlowInEasing),
+                            targetOffsetX = { fullWidth -> -dir * (fullWidth / 7) }
+                        ) + fadeOut(tween(220, easing = FastOutSlowInEasing)) +
+                            scaleOut(targetScale = 0.985f, animationSpec = tween(220, easing = FastOutSlowInEasing))
+                    },
+                    popEnterTransition = {
+                        slideInHorizontally(
+                            animationSpec = tween(300, easing = FastOutSlowInEasing),
+                            initialOffsetX = { fullWidth -> -fullWidth / 6 }
+                        ) + fadeIn(tween(260))
+                    },
+                    popExitTransition = {
+                        slideOutHorizontally(
+                            animationSpec = tween(240, easing = FastOutSlowInEasing),
+                            targetOffsetX = { fullWidth -> fullWidth / 6 }
+                        ) + fadeOut(tween(200))
+                    }
                 ) {
                     composable(Screen.Search.route) {
                         val entryQuery = navController.currentBackStackEntry
@@ -160,10 +208,6 @@ fun ClientifyNavHost() {
     }
 }
 
-/**
- * Anchored opaque-frosted bottom navigation bar inside Scaffold.bottomBar
- * so scrollable content never bleeds through behind tab icons and labels.
- */
 @Composable
 private fun NativeBottomNavBar(
     items: List<Screen>,
@@ -174,6 +218,7 @@ private fun NativeBottomNavBar(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val barBg = if (isDark) Color(0xFF0C0E13) else Color(0xFFFAFAFC)
     val topDivider = if (isDark) Border else BorderLight
+    val selectedIdx = items.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
 
     Column(
         modifier = Modifier
@@ -182,60 +227,94 @@ private fun NativeBottomNavBar(
             .navigationBarsPadding()
     ) {
         HorizontalDivider(thickness = 0.75.dp, color = topDivider)
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(60.dp)
-                .padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 4.dp)
         ) {
-            items.forEach { screen ->
-                val selected = currentRoute == screen.route
-                val itemInteraction = remember { MutableInteractionSource() }
-                val activeColor = if (isDark) Color.White else AccentBlue
-                val inactiveColor = if (isDark) TextMuted else Color(0xFF6B7280)
+            val tabWidth = maxWidth / items.size.coerceAtLeast(1)
+            val indicatorWidth = 24.dp
+            val indicatorOffset by animateDpAsState(
+                targetValue = tabWidth * selectedIdx + (tabWidth - indicatorWidth) / 2,
+                animationSpec = spring(
+                    dampingRatio = 0.82f,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "navIndicatorOffset"
+            )
 
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(
-                            interactionSource = itemInteraction,
-                            indication = null
-                        ) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelect(screen)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+            // Smooth sliding top indicator pill
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset, y = 4.dp)
+                    .width(indicatorWidth)
+                    .height(2.5.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(AccentBlue)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { screen ->
+                    val selected = currentRoute == screen.route
+                    val itemInteraction = remember { MutableInteractionSource() }
+                    val targetColor = when {
+                        selected && isDark -> Color.White
+                        selected && !isDark -> AccentBlue
+                        isDark -> TextMuted
+                        else -> Color(0xFF6B7280)
+                    }
+                    val animColor by animateColorAsState(
+                        targetValue = targetColor,
+                        animationSpec = tween(220),
+                        label = "navColor"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 1f,
+                        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+                        label = "navIconScale"
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(
+                                interactionSource = itemInteraction,
+                                indication = null
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(screen)
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        // Subtle top accent bar for active tab (no bulky pill bubble)
-                        Box(
-                            modifier = Modifier
-                                .width(20.dp)
-                                .height(2.5.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(if (selected) AccentBlue else Color.Transparent)
-                        )
-                        Icon(
-                            imageVector = screen.icon,
-                            contentDescription = screen.title,
-                            tint = if (selected) activeColor else inactiveColor,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = screen.title,
-                            fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) activeColor else inactiveColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(top = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = screen.icon,
+                                contentDescription = screen.title,
+                                tint = animColor,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .scale(iconScale)
+                            )
+                            Text(
+                                text = screen.title,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = animColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

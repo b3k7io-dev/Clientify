@@ -2,6 +2,14 @@ package com.clientify.ui.contacts
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -175,28 +183,38 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
             )
             Spacer(modifier = Modifier.height(10.dp))
 
-            when (selectedTab) {
-                0 -> ContactsTab(
-                    contacts = contacts,
-                    onAdd = { showAddContact = true },
-                    onDelete = { viewModel.deleteContact(it) },
-                    onCycleStatus = { viewModel.cycleStatus(it) },
-                    onExportCsv = { exportCsvLauncher.launch("clientify_contacts.csv") },
-                    onExportJson = { exportJsonLauncher.launch("clientify_backup.json") },
-                    onImport = { importLauncher.launch(arrayOf("application/json", "text/csv", "text/comma-separated-values", "*/*")) }
-                )
-                1 -> TemplatesTab(
-                    templates = templates,
-                    onAdd = {
-                        editingTemplate = null
-                        showTemplateDialog = true
-                    },
-                    onEdit = { tpl ->
-                        editingTemplate = tpl
-                        showTemplateDialog = true
-                    },
-                    onDelete = { viewModel.deleteTemplate(it) }
-                )
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { dir * it / 5 } + fadeIn(tween(240)))
+                        .togetherWith(slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -dir * it / 5 } + fadeOut(tween(180)))
+                },
+                label = "contactsTabAnim"
+            ) { tab ->
+                when (tab) {
+                    0 -> ContactsTab(
+                        contacts = contacts,
+                        onAdd = { showAddContact = true },
+                        onDelete = { viewModel.deleteContact(it) },
+                        onCycleStatus = { viewModel.cycleStatus(it) },
+                        onExportCsv = { exportCsvLauncher.launch("clientify_contacts.csv") },
+                        onExportJson = { exportJsonLauncher.launch("clientify_backup.json") },
+                        onImport = { importLauncher.launch(arrayOf("application/json", "text/csv", "text/comma-separated-values", "*/*")) }
+                    )
+                    else -> TemplatesTab(
+                        templates = templates,
+                        onAdd = {
+                            editingTemplate = null
+                            showTemplateDialog = true
+                        },
+                        onEdit = { tpl ->
+                            editingTemplate = tpl
+                            showTemplateDialog = true
+                        },
+                        onDelete = { viewModel.deleteTemplate(it) }
+                    )
+                }
             }
         }
 
