@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import javax.inject.Inject
 
 data class SearchUiState(
@@ -76,7 +77,7 @@ class SearchViewModel @Inject constructor(
             val limit = prefs.dailyLimit.first()
             val used = prefs.usedToday.first()
             val ptDate = prefs.ptDate.first()
-            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            val today = currentPtDate()
             val actualUsed = if (ptDate == today) used else 0
             if (ptDate != today) {
                 prefs.setPtDate(today)
@@ -106,7 +107,7 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    fun updateQuery(q: String) { _uiState.value = _uiState.value.copy(query = q) }
+    fun updateQuery(q: String) { _uiState.value = _uiState.value.copy(query = q, error = null) }
     fun updateDays(d: Int) { _uiState.value = _uiState.value.copy(days = d) }
     fun updateCount(c: Int) { _uiState.value = _uiState.value.copy(count = c) }
     fun updateMinSubs(m: Int) { _uiState.value = _uiState.value.copy(minSubs = m) }
@@ -117,8 +118,29 @@ class SearchViewModel @Inject constructor(
     fun toggleAdvanced() { _uiState.value = _uiState.value.copy(advancedOpen = !_uiState.value.advancedOpen) }
     fun dismissHarvestMessage() { _uiState.value = _uiState.value.copy(harvestMessage = null) }
 
+    private fun currentPtDate(): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        fmt.timeZone = TimeZone.getTimeZone("America/Los_Angeles")
+        return fmt.format(Date())
+    }
+
     fun searchWithQuery(newQuery: String) {
-        _uiState.value = _uiState.value.copy(query = newQuery)
+        _uiState.value = _uiState.value.copy(query = newQuery, error = null)
+        search()
+    }
+
+    fun searchWithHistoryEntry(entry: SearchHistoryEntry) {
+        _uiState.value = _uiState.value.copy(
+            query = entry.query,
+            days = entry.days,
+            count = entry.count,
+            minSubs = entry.minSubs,
+            maxSubs = entry.maxSubs,
+            lang = entry.lang,
+            requireChannelLink = entry.requireChannelLink,
+            requireRecentLink = entry.requireRecentLink,
+            error = null
+        )
         search()
     }
 
@@ -130,7 +152,26 @@ class SearchViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            _uiState.value = state.copy(loading = true, error = null, harvestMessage = null)
+            val today = currentPtDate()
+            val ptDate = prefs.ptDate.first()
+            val limit = prefs.dailyLimit.first()
+            val currentUsed = if (ptDate == today) prefs.usedToday.first() else {
+                prefs.setPtDate(today)
+                prefs.setUsedToday(0)
+                0
+            }
+            _uiState.value = _uiState.value.copy(
+                quota = Triple(limit, currentUsed, (limit - currentUsed).coerceAtLeast(0))
+            )
+            if (currentUsed >= limit) {
+                _uiState.value = _uiState.value.copy(
+                    loading = false,
+                    error = "Дневной лимит поисков ($limit) исчерпан. Увеличьте лимит или сбросьте счётчик в Опциях."
+                )
+                return@launch
+            }
+
+            _uiState.value = _uiState.value.copy(loading = true, error = null, harvestMessage = null)
             val filters = SearchFilters(
                 query = state.query.trim(),
                 days = state.days,

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -39,6 +40,7 @@ class PreferencesManager(private val context: Context) {
         val DELAY_MIN_SEC = intPreferencesKey("delay_min_sec")
         val DELAY_MAX_SEC = intPreferencesKey("delay_max_sec")
         val DEFAULT_TEMPLATE_ID = longPreferencesKey("default_template_id")
+        val DEFAULT_TEMPLATES_SEEDED = booleanPreferencesKey("default_templates_seeded")
 
         // Offline search cache
         val CACHED_SEARCH_JSON = stringPreferencesKey("cached_search_json")
@@ -60,6 +62,7 @@ class PreferencesManager(private val context: Context) {
     val delayMinSec: Flow<Int> = context.dataStore.data.map { it[DELAY_MIN_SEC] ?: 20 }
     val delayMaxSec: Flow<Int> = context.dataStore.data.map { it[DELAY_MAX_SEC] ?: 30 }
     val defaultTemplateId: Flow<Long> = context.dataStore.data.map { it[DEFAULT_TEMPLATE_ID] ?: -1L }
+    val defaultTemplatesSeeded: Flow<Boolean> = context.dataStore.data.map { it[DEFAULT_TEMPLATES_SEEDED] ?: false }
 
     val cachedSearch: Flow<CachedSearchBundle?> = context.dataStore.data.map { prefs ->
         val raw = prefs[CACHED_SEARCH_JSON] ?: return@map null
@@ -146,6 +149,10 @@ class PreferencesManager(private val context: Context) {
 
     suspend fun setDefaultTemplateId(templateId: Long) {
         context.dataStore.edit { it[DEFAULT_TEMPLATE_ID] = templateId }
+    }
+
+    suspend fun markDefaultTemplatesSeeded() {
+        context.dataStore.edit { it[DEFAULT_TEMPLATES_SEEDED] = true }
     }
 
     suspend fun saveCachedSearch(bundle: CachedSearchBundle) {

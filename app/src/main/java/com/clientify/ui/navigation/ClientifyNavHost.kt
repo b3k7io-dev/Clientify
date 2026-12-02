@@ -45,6 +45,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.clientify.ui.components.AnimatedClientifyLogo
+import com.google.gson.Gson
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -110,6 +116,12 @@ fun ClientifyNavHost() {
     val isOnline by NetworkUtils.observeConnectivity(context).collectAsState(
         initial = NetworkUtils.isOnline(context)
     )
+
+    var showBrandIntro by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(680L)
+        showBrandIntro = false
+    }
 
     MeshBackground {
         Scaffold(
@@ -178,30 +190,67 @@ fun ClientifyNavHost() {
                     }
                 ) {
                     composable(Screen.Search.route) {
-                        val entryQuery = navController.currentBackStackEntry
-                            ?.savedStateHandle?.get<String>("rerun_query")
+                        val savedHandle = navController.currentBackStackEntry?.savedStateHandle
+                        val entryJson = savedHandle?.get<String>("rerun_entry_json")
+                        val rerunEntry = remember(entryJson) {
+                            entryJson?.let {
+                                runCatching { Gson().fromJson(it, SearchHistoryEntry::class.java) }.getOrNull()
+                            }
+                        }
                         SearchScreen(
-                            rerunQuery = entryQuery,
+                            rerunEntry = rerunEntry,
                             onRerunHandled = {
-                                navController.currentBackStackEntry?.savedStateHandle?.remove<String>("rerun_query")
+                                savedHandle?.remove<String>("rerun_entry_json")
                             }
                         )
                     }
                     composable(Screen.History.route) {
                         HistoryScreen(
                             onRerunHistory = { entry: SearchHistoryEntry ->
+                                val json = Gson().toJson(entry)
                                 navController.navigate(Screen.Search.route) {
                                     popUpTo(navController.graph.startDestinationId) { saveState = true }
                                     launchSingleTop = true
+                                    restoreState = true
                                 }
                                 navController.getBackStackEntry(Screen.Search.route)
-                                    .savedStateHandle["rerun_query"] = entry.query
+                                    .savedStateHandle["rerun_entry_json"] = json
                             }
                         )
                     }
                     composable(Screen.Contacts.route) { ContactsScreen() }
                     composable(Screen.Broadcast.route) { BroadcastScreen() }
                     composable(Screen.Settings.route) { SettingsScreen() }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showBrandIntro,
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(340, easing = FastOutSlowInEasing)) +
+                scaleOut(targetScale = 1.06f, animationSpec = tween(340, easing = FastOutSlowInEasing))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    AnimatedClientifyLogo(
+                        size = 88.dp,
+                        cornerRadius = 24.dp,
+                        active = true
+                    )
+                    Text(
+                        text = "Clientify",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

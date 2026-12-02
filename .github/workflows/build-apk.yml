@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,11 +21,24 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Cache Android Signing Keystore
+      - name: Cache Release Signing Keystore
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: clientify-android-keystore-v1
+          path: ~/.android/clientify-release.keystore
+          key: clientify-release-keystore-v1
+
+      - name: Ensure Release Keystore
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/clientify-release.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore ~/.android/clientify-release.keystore \
+              -alias clientify \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass clientify_release_2026 \
+              -keypass clientify_release_2026 \
+              -dname "CN=Clientify, OU=Mobile, O=Clientify, L=Local, ST=Local, C=RU"
+          fi
 
       - name: Setup Gradle
         uses: gradle/gradle-build-action@v3
@@ -32,8 +48,32 @@ jobs:
       - name: Build Release APK
         run: gradle assembleRelease
 
-      - name: Upload Release APK
+      - name: Verify Release APK & Package
+        run: |
+          APK_IN="app/build/outputs/apk/release/app-release.apk"
+          APK_OUT="app/build/outputs/apk/release/Clientify-v1.5-release.apk"
+          cp "$APK_IN" "$APK_OUT"
+          ls -lh "$APK_OUT"
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK_OUT"
+          "$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_OUT" | head -n 10 || true
+          unzip -l "$APK_OUT" | grep -E "META-INF/|lib/" | head -n 20
+
+      - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: clientify-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/release/Clientify-v1.5-release.apk
+
+      - name: Publish Direct APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK_OUT="app/build/outputs/apk/release/Clientify-v1.5-release.apk"
+          NOTES="Clientify v1.5 Release APK (${GITHUB_SHA::7}) — оптимизированный arm64/armv7 билд с v1/v2/v3 подписью, встроенным бэкендом, TDLib, .nomedia и анимированным логотипом CFy."
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest "$APK_OUT" --clobber
+            gh release edit latest --title "Clientify v1.5 (Direct APK)" --notes "$NOTES"
+          else
+            gh release create latest "$APK_OUT" --title "Clientify v1.5 (Direct APK)" --notes "$NOTES"
+          fi

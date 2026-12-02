@@ -21,6 +21,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.clientify.app.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -695,6 +700,13 @@ fun EmptyStateCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (type == EmptyIllustrationType.SEARCH) {
+                AnimatedClientifyLogo(
+                    size = 56.dp,
+                    cornerRadius = 16.dp,
+                    shimmerIdle = true
+                )
+            } else {
             Box(
                 modifier = Modifier
                     .size(56.dp)
@@ -780,6 +792,7 @@ fun EmptyStateCard(
                     }
                 }
             }
+            }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = title,
@@ -803,6 +816,118 @@ fun EmptyStateCard(
                         onAction()
                     },
                     modifier = Modifier.fillMaxWidth(0.72f)
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+fun AnimatedClientifyLogo(
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
+    cornerRadius: Dp = 10.dp,
+    active: Boolean = false,
+    shimmerIdle: Boolean = false
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
+
+    val entryScale by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0.78f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "logoEntryScale"
+    )
+
+    val runAnim = active || shimmerIdle
+    val infiniteTransition = rememberInfiniteTransition(label = "logoMotion")
+    val pulseScale by if (active) {
+        infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.07f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "logoPulse"
+        )
+    } else {
+        remember { mutableStateOf(1f) }
+    }
+
+    val ringAlpha by if (active) {
+        infiniteTransition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 0.78f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "logoRingAlpha"
+        )
+    } else {
+        remember { mutableStateOf(if (shimmerIdle) 0.28f else 0f) }
+    }
+
+    val sweepProgress by if (runAnim) {
+        infiniteTransition.animateFloat(
+            initialValue = -0.6f,
+            targetValue = 1.6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = if (active) 1300 else 2800,
+                    easing = LinearEasing
+                ),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "logoSweep"
+        )
+    } else {
+        remember { mutableStateOf(-1f) }
+    }
+
+    val shape = RoundedCornerShape(cornerRadius)
+    val borderColor = if (active || shimmerIdle) {
+        AccentBlue.copy(alpha = ringAlpha.coerceIn(0.25f, 0.85f))
+    } else if (isDark) {
+        Border
+    } else {
+        BorderLight
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .scale(entryScale * pulseScale)
+            .clip(shape)
+            .background(Color.Black)
+            .border(if (active) 1.5.dp else 1.dp, borderColor, shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.ic_clientify_logo),
+            contentDescription = "Clientify",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+        if (runAnim && sweepProgress >= -0.5f && sweepProgress <= 1.5f) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val x = this.size.width * sweepProgress
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = if (active) 0.24f else 0.14f),
+                            Color.Transparent
+                        ),
+                        start = Offset(x - this.size.width * 0.45f, 0f),
+                        end = Offset(x + this.size.width * 0.45f, this.size.height)
+                    )
                 )
             }
         }

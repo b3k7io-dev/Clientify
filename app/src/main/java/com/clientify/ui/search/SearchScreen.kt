@@ -4,9 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
-import com.clientify.app.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,6 +75,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.clientify.data.util.NetworkUtils
 import com.clientify.data.util.TelegramLinkExtractor
+import com.clientify.domain.model.SearchHistoryEntry
+import com.clientify.ui.components.AnimatedClientifyLogo
 import com.clientify.ui.components.AppTextField
 import com.clientify.ui.components.CardDivider
 import com.clientify.ui.components.EmptyIllustrationType
@@ -105,7 +104,7 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(
-    rerunQuery: String? = null,
+    rerunEntry: SearchHistoryEntry? = null,
     onRerunHandled: () -> Unit = {},
     viewModel: SearchViewModel = hiltViewModel()
 ) {
@@ -122,9 +121,9 @@ fun SearchScreen(
         initial = NetworkUtils.isOnline(context)
     )
 
-    LaunchedEffect(rerunQuery) {
-        if (!rerunQuery.isNullOrBlank()) {
-            viewModel.searchWithQuery(rerunQuery)
+    LaunchedEffect(rerunEntry) {
+        if (rerunEntry != null) {
+            viewModel.searchWithHistoryEntry(rerunEntry)
             onRerunHandled()
         }
     }
@@ -167,14 +166,11 @@ fun SearchScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_clientify_logo),
-                            contentDescription = "Clientify",
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .border(0.75.dp, if (isDark) Border else BorderLight, RoundedCornerShape(8.dp)),
-                            contentScale = ContentScale.Crop
+                        AnimatedClientifyLogo(
+                            size = 34.dp,
+                            cornerRadius = 9.dp,
+                            active = state.loading,
+                            shimmerIdle = true
                         )
                         Text(
                             text = "Clientify",

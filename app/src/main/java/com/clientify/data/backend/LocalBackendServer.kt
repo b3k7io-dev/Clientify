@@ -94,7 +94,7 @@ class LocalBackendServer @Inject constructor(
 
     private fun handleConnection(socket: Socket) {
         socket.use { sock ->
-            sock.soTimeout = 35_000
+            sock.soTimeout = 85_000
             val input = BufferedInputStream(sock.getInputStream())
             val rawHeaderBytes = readUntilHeaderEnd(input) ?: return
             val headerText = rawHeaderBytes.toString(Charsets.UTF_8)

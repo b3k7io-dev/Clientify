@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.clientify.data.util.TelegramLinkExtractor
 import com.clientify.domain.model.TdAuthState
+import com.clientify.ui.components.AnimatedClientifyLogo
 import com.clientify.ui.components.AppTextField
 import com.clientify.ui.components.CardDivider
 import com.clientify.ui.components.EmptyIllustrationType
@@ -119,11 +120,21 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Рассылка",
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AnimatedClientifyLogo(
+                        size = 30.dp,
+                        cornerRadius = 8.dp,
+                        active = progress.running
+                    )
+                    Text(
+                        text = "Рассылка",
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 Text(
                     text = "Пауза ${delayMin}–${delayMax} с",
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),

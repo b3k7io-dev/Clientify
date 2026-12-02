@@ -13,21 +13,55 @@ android {
         applicationId = "com.clientify.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            val homeDir = System.getProperty("user.home") ?: "."
+            val releaseKs = file("$homeDir/.android/clientify-release.keystore")
+            val debugKs = file("$homeDir/.android/debug.keystore")
+            if (releaseKs.exists()) {
+                storeFile = releaseKs
+                storePassword = System.getenv("CLIENTIFY_KEYSTORE_PASS") ?: "clientify_release_2026"
+                keyAlias = System.getenv("CLIENTIFY_KEY_ALIAS") ?: "clientify"
+                keyPassword = System.getenv("CLIENTIFY_KEY_PASS") ?: "clientify_release_2026"
+            } else {
+                storeFile = debugKs
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+            enableV4Signing = false
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
         }
     }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -70,10 +104,8 @@ dependencies {
     // DataStore
     implementation("androidx.datastore:datastore-preferences:1.0.0")
 
-    // OkHttp + Retrofit + Gson
+    // OkHttp + Gson
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.squareup.retrofit2:retrofit:2.9.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
     implementation("com.google.code.gson:gson:2.10.1")
 
     // Coroutines

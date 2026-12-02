@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -72,12 +73,17 @@ class BroadcastViewModel @Inject constructor(
     init {
         tdLibManager.ensureInitialized()
         viewModelScope.launch {
-            val defaultTplId = prefs.defaultTemplateId.first()
-            val allTpls = templateDao.getAllOnce()
-            if (defaultTplId > 0 && allTpls.any { it.id == defaultTplId }) {
-                _selectedTemplateId.value = defaultTplId
-            } else {
-                _selectedTemplateId.value = allTpls.firstOrNull()?.id
+            combine(templateDao.getAll(), prefs.defaultTemplateId) { allTpls, defaultTplId ->
+                allTpls to defaultTplId
+            }.collect { (allTpls, defaultTplId) ->
+                val currentId = _selectedTemplateId.value
+                val validCurrent = currentId != null && allTpls.any { it.id == currentId }
+                if (!validCurrent) {
+                    _selectedTemplateId.value = when {
+                        defaultTplId > 0 && allTpls.any { it.id == defaultTplId } -> defaultTplId
+                        else -> allTpls.firstOrNull()?.id
+                    }
+                }
             }
         }
     }

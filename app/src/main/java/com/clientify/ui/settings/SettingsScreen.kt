@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.clientify.ui.components.AnimatedClientifyLogo
 import com.clientify.ui.components.AppTextField
 import com.clientify.ui.components.CardDivider
 import com.clientify.ui.components.GlassCard
@@ -400,12 +401,34 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         }
 
         item {
-            Text(
-                text = "Clientify · Личный YouTube-парсер и MTProto-клиент на базе TDLib",
-                style = MaterialTheme.typography.bodySmall,
-                color = TextMuted,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-            )
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 16.dp,
+                contentPadding = 14.dp
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AnimatedClientifyLogo(
+                        size = 42.dp,
+                        cornerRadius = 11.dp,
+                        shimmerIdle = true
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Clientify v1.5",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Встроенный YouTube-бэкенд · MTProto TDLib · Локальное шифрование",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted
+                        )
+                    }
+                }
+            }
         }
     }
 
