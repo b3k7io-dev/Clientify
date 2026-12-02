@@ -846,49 +846,39 @@ fun AnimatedClientifyLogo(
 
     val runAnim = active || shimmerIdle
     val infiniteTransition = rememberInfiniteTransition(label = "logoMotion")
-    val pulseScale by if (active) {
-        infiniteTransition.animateFloat(
-            initialValue = 1f,
-            targetValue = 1.07f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "logoPulse"
-        )
-    } else {
-        remember { mutableStateOf(1f) }
-    }
+    val animPulse by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "logoPulse"
+    )
+    val animRingAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.78f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "logoRingAlpha"
+    )
+    val animSweep by infiniteTransition.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "logoSweep"
+    )
 
-    val ringAlpha by if (active) {
-        infiniteTransition.animateFloat(
-            initialValue = 0.25f,
-            targetValue = 0.78f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "logoRingAlpha"
-        )
-    } else {
-        remember { mutableStateOf(if (shimmerIdle) 0.28f else 0f) }
-    }
-
-    val sweepProgress by if (runAnim) {
-        infiniteTransition.animateFloat(
-            initialValue = -0.6f,
-            targetValue = 1.6f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(
-                    durationMillis = if (active) 1300 else 2800,
-                    easing = LinearEasing
-                ),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "logoSweep"
-        )
-    } else {
-        remember { mutableStateOf(-1f) }
+    val pulseScale = if (active) animPulse else 1f
+    val ringAlpha = when {
+        active -> animRingAlpha
+        shimmerIdle -> 0.28f
+        else -> 0f
     }
 
     val shape = RoundedCornerShape(cornerRadius)
@@ -915,9 +905,9 @@ fun AnimatedClientifyLogo(
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop
         )
-        if (runAnim && sweepProgress >= -0.5f && sweepProgress <= 1.5f) {
+        if (runAnim && animSweep >= -0.5f && animSweep <= 1.5f) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val x = this.size.width * sweepProgress
+                val x = this.size.width * animSweep
                 drawRect(
                     brush = Brush.linearGradient(
                         colors = listOf(

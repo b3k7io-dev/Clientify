@@ -135,6 +135,11 @@ class BroadcastViewModel @Inject constructor(
         }
     }
 
+    fun retryInit() {
+        _authError.value = null
+        tdLibManager.reinitializeWithCredentials()
+    }
+
     fun logoutTelegram() {
         stopCampaign()
         viewModelScope.launch {
@@ -193,6 +198,7 @@ class BroadcastViewModel @Inject constructor(
             stopRequested = false
             var sent = 0
             var failed = 0
+            var fatalErr: String? = null
 
             _campaignProgress.value = CampaignProgress(
                 running = true,
@@ -203,6 +209,7 @@ class BroadcastViewModel @Inject constructor(
                 lastMessage = "Старт рассылки: ${queue.size} получателей"
             )
 
+            try {
             for ((index, contact) in queue.withIndex()) {
                 if (stopRequested) {
                     _campaignProgress.value = _campaignProgress.value.copy(
@@ -339,18 +346,22 @@ class BroadcastViewModel @Inject constructor(
                 }
             }
 
+            } catch (t: Throwable) {
+                fatalErr = t.message ?: "Ошибка рассылки"
+            } finally {
             _campaignProgress.value = _campaignProgress.value.copy(
                 running = false,
                 stopRequested = false,
                 currentContact = null,
                 delayRemainingSec = 0,
                 floodWaitSec = 0,
-                lastMessage = if (stopRequested) {
-                    "Остановлено · Отправлено: $sent, ошибок: $failed"
-                } else {
-                    "Рассылка завершена · Отправлено: $sent, ошибок: $failed"
+                lastMessage = when {
+                    fatalErr != null -> "Сбой: $fatalErr · Отправлено: $sent"
+                    stopRequested -> "Остановлено · Отправлено: $sent, ошибок: $failed"
+                    else -> "Рассылка завершена · Отправлено: $sent, ошибок: $failed"
                 }
             )
+            }
         }
     }
 
@@ -372,5 +383,6 @@ class BroadcastViewModel @Inject constructor(
             .replace("{url}", url)
             .replace("{{url}}", url)
             .replace("{contact}", contact.contactValue)
+            .replace("{{contact}}", contact.contactValue)
     }
 }

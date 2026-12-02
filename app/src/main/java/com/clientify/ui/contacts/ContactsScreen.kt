@@ -358,7 +358,7 @@ private fun ContactsTab(
 
         itemsIndexed(
             items = filtered,
-            key = { _, c -> c.id }
+            key = { _, c -> "c_${c.id}" }
         ) { index, contact ->
             StaggeredItem(index = index) {
                 SwipeToDeleteContainer(onDelete = { onDelete(contact) }) {
@@ -482,7 +482,7 @@ private fun TemplatesTab(
 
         itemsIndexed(
             items = templates,
-            key = { _, t -> t.id }
+            key = { _, t -> "tpl_${t.id}" }
         ) { index, template ->
             StaggeredItem(index = index) {
                 SwipeToDeleteContainer(onDelete = { onDelete(template) }) {

@@ -155,7 +155,8 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
                     onSendPhone = viewModel::sendPhone,
                     onSubmitCode = viewModel::submitCode,
                     onSubmitPassword = viewModel::submitPassword,
-                    onLogout = viewModel::logoutTelegram
+                    onLogout = viewModel::logoutTelegram,
+                    onRetryInit = viewModel::retryInit
                 )
             }
         }
@@ -245,7 +246,7 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
                         if (progress.running || progress.processed > 0) {
                             CardDivider()
                             val fraction = if (progress.total > 0) {
-                                progress.processed.toFloat() / progress.total.toFloat()
+                                (progress.processed.toFloat() / progress.total.toFloat()).coerceIn(0f, 1f)
                             } else 0f
                             LinearProgressIndicator(
                                 progress = { fraction },
@@ -322,7 +323,7 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
         } else {
             itemsIndexed(
                 items = tgContacts,
-                key = { _, c -> c.id }
+                key = { _, c -> "contact_${c.id}" }
             ) { index, contact ->
                 StaggeredItem(index = index) {
                     GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp, contentPadding = 14.dp) {
@@ -367,7 +368,7 @@ fun BroadcastScreen(viewModel: BroadcastViewModel = hiltViewModel()) {
             }
             itemsIndexed(
                 items = logs.take(40),
-                key = { _, log -> log.id }
+                key = { _, log -> "log_${log.id}" }
             ) { _, log ->
                 GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp, contentPadding = 12.dp) {
                     Row(
@@ -420,7 +421,8 @@ private fun TdLibAuthCard(
     onSendPhone: (String) -> Unit,
     onSubmitCode: (String) -> Unit,
     onSubmitPassword: (String) -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onRetryInit: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
     var apiIdInput by remember { mutableStateOf("") }
@@ -569,6 +571,14 @@ private fun TdLibAuthCard(
                         text = authState.message,
                         style = MaterialTheme.typography.bodySmall,
                         color = ErrorColor
+                    )
+                    LiquidGradientButton(
+                        text = "Повторить подключение",
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onRetryInit()
+                        },
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }

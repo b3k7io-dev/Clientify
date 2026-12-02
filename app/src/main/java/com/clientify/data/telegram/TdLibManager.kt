@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
@@ -44,50 +46,55 @@ class TdLibManager @Inject constructor(
     @Volatile
     private var client: Client? = null
     private var lastPhoneInput: String = ""
+    private val initMutex = Mutex()
 
     fun ensureInitialized() {
         if (client != null) return
         scope.launch {
-            val apiId = prefs.telegramApiId.first()
-            val apiHash = prefs.telegramApiHash.first()
-            if (apiId <= 0 || apiHash.isBlank()) {
-                _authState.value = TdAuthState.NeedsCredentials
-                return@launch
-            }
-            if (client != null) return@launch
-            _authState.value = TdAuthState.Initializing
+            ensureInitializedLocked()
+        }
+    }
 
-            try {
-                runCatching {
-                    Client.execute(TdApi.SetLogVerbosityLevel(1))
-                }
-                client = Client.create(
-                    { obj -> handleUpdate(obj) },
-                    { err ->
-                        _authState.value = TdAuthState.Error(err.message ?: "TDLib runtime error")
-                    },
-                    { err ->
-                        _authState.value = TdAuthState.Error(err.message ?: "TDLib exception")
-                    }
-                )
-            } catch (t: Throwable) {
-                _authState.value = TdAuthState.Error(
-                    "Не удалось загрузить TDLib: ${t.message ?: t::class.java.simpleName}"
-                )
+    private suspend fun ensureInitializedLocked() = initMutex.withLock {
+        if (client != null) return@withLock
+        val apiId = prefs.telegramApiId.first()
+        val apiHash = prefs.telegramApiHash.first()
+        if (apiId <= 0 || apiHash.isBlank()) {
+            _authState.value = TdAuthState.NeedsCredentials
+            return@withLock
+        }
+        _authState.value = TdAuthState.Initializing
+
+        try {
+            runCatching {
+                Client.execute(TdApi.SetLogVerbosityLevel(1))
             }
+            client = Client.create(
+                { obj -> handleUpdate(obj) },
+                { err ->
+                    _authState.value = TdAuthState.Error(err.message ?: "TDLib runtime error")
+                },
+                { err ->
+                    _authState.value = TdAuthState.Error(err.message ?: "TDLib exception")
+                }
+            )
+        } catch (t: Throwable) {
+            _authState.value = TdAuthState.Error(
+                "Не удалось загрузить TDLib: ${t.message ?: t::class.java.simpleName}"
+            )
         }
     }
 
     fun reinitializeWithCredentials() {
-        val current = client
-        client = null
-        if (current != null) {
-            scope.launch {
-                runCatching { sendRequestOn(current, TdApi.Close()) }
-                ensureInitialized()
+        scope.launch {
+            initMutex.withLock {
+                val current = client
+                client = null
+                if (current != null) {
+                    runCatching { sendRequestOn(current, TdApi.Close()) }
+                }
             }
-        } else {
-            ensureInitialized()
+            ensureInitializedLocked()
         }
     }
 
@@ -243,60 +250,64 @@ class TdLibManager @Inject constructor(
     }
 
     suspend fun sendToPersonalUsername(rawContact: String, messageText: String): TdSendResult {
-        val c = client ?: return TdSendResult.Failed("TDLib не подключён")
-        if (_authState.value !is TdAuthState.Ready) {
-            return TdSendResult.Failed("Требуется авторизация в Telegram")
-        }
-
-        val username = TelegramLinkExtractor.normalizeUsername(rawContact)
-            ?: return TdSendResult.Skipped("Некорректный или неличный Telegram контакт")
-
-        val searchResp = sendRequestOn(c, TdApi.SearchPublicChat(username))
-        if (searchResp is TdApi.Error) {
-            val floodSec = parseFloodWaitSeconds(searchResp)
-            if (floodSec != null) return TdSendResult.FloodWait(floodSec, searchResp.message)
-            return TdSendResult.Failed("Пользователь @$username не найден: ${searchResp.message}")
-        }
-        if (searchResp !is TdApi.Chat) {
-            return TdSendResult.Failed("Не удалось получить чат для @$username")
-        }
-
-        val privateType = searchResp.type as? TdApi.ChatTypePrivate
-            ?: return TdSendResult.Skipped("@$username — канал или группа, пропущено")
-
-        val userResp = sendRequestOn(c, TdApi.GetUser(privateType.userId))
-        if (userResp is TdApi.User) {
-            if (userResp.type is TdApi.UserTypeBot) {
-                return TdSendResult.Skipped("@$username — это бот, пропущено")
+        return try {
+            val c = client ?: return TdSendResult.Failed("TDLib не подключён")
+            if (_authState.value !is TdAuthState.Ready) {
+                return TdSendResult.Failed("Требуется авторизация в Telegram")
             }
-            if (userResp.type is TdApi.UserTypeDeleted) {
-                return TdSendResult.Skipped("@$username — удалённый аккаунт")
+
+            val username = TelegramLinkExtractor.normalizeUsername(rawContact)
+                ?: return TdSendResult.Skipped("Некорректный или неличный Telegram контакт")
+
+            val searchResp = sendRequestOn(c, TdApi.SearchPublicChat(username))
+            if (searchResp is TdApi.Error) {
+                val floodSec = parseFloodWaitSeconds(searchResp)
+                if (floodSec != null) return TdSendResult.FloodWait(floodSec, searchResp.message ?: "FLOOD_WAIT")
+                return TdSendResult.Failed("Пользователь @$username не найден: ${searchResp.message ?: "ошибка"}")
             }
-        }
+            if (searchResp !is TdApi.Chat) {
+                return TdSendResult.Failed("Не удалось получить чат для @$username")
+            }
 
-        val chatResp = sendRequestOn(c, TdApi.CreatePrivateChat(privateType.userId, false))
-        val targetChatId = (chatResp as? TdApi.Chat)?.id ?: searchResp.id
+            val privateType = searchResp.type as? TdApi.ChatTypePrivate
+                ?: return TdSendResult.Skipped("@$username — канал или группа, пропущено")
 
-        val inputMsg = TdApi.InputMessageText(
-            TdApi.FormattedText(messageText, null),
-            null,
-            false
-        )
-        val sendReq = TdApi.SendMessage().apply {
-            chatId = targetChatId
-            inputMessageContent = inputMsg
-        }
-
-        return when (val sendResp = sendRequestOn(c, sendReq)) {
-            is TdApi.Error -> {
-                val floodSec = parseFloodWaitSeconds(sendResp)
-                if (floodSec != null) {
-                    TdSendResult.FloodWait(floodSec, sendResp.message)
-                } else {
-                    TdSendResult.Failed(sendResp.message)
+            val userResp = sendRequestOn(c, TdApi.GetUser(privateType.userId))
+            if (userResp is TdApi.User) {
+                if (userResp.type is TdApi.UserTypeBot) {
+                    return TdSendResult.Skipped("@$username — это бот, пропущено")
+                }
+                if (userResp.type is TdApi.UserTypeDeleted) {
+                    return TdSendResult.Skipped("@$username — удалённый аккаунт")
                 }
             }
-            else -> TdSendResult.Sent("Отправлено @$username")
+
+            val chatResp = sendRequestOn(c, TdApi.CreatePrivateChat(privateType.userId, false))
+            val targetChatId = (chatResp as? TdApi.Chat)?.id ?: searchResp.id
+
+            val inputMsg = TdApi.InputMessageText(
+                TdApi.FormattedText(messageText, emptyArray()),
+                null,
+                false
+            )
+            val sendReq = TdApi.SendMessage().apply {
+                chatId = targetChatId
+                inputMessageContent = inputMsg
+            }
+
+            when (val sendResp = sendRequestOn(c, sendReq)) {
+                is TdApi.Error -> {
+                    val floodSec = parseFloodWaitSeconds(sendResp)
+                    if (floodSec != null) {
+                        TdSendResult.FloodWait(floodSec, sendResp.message ?: "FLOOD_WAIT")
+                    } else {
+                        TdSendResult.Failed(sendResp.message ?: "Ошибка отправки")
+                    }
+                }
+                else -> TdSendResult.Sent("Отправлено @$username")
+            }
+        } catch (t: Throwable) {
+            TdSendResult.Failed(t.message ?: "Сбой отправки через TDLib")
         }
     }
 
@@ -316,11 +327,15 @@ class TdLibManager @Inject constructor(
 
     private suspend fun sendRequestOn(c: Client, function: TdApi.Function<*>): TdApi.Object {
         return suspendCancellableCoroutine { cont ->
-            c.send(function, { obj ->
-                if (cont.isActive) cont.resume(obj)
-            }, { err ->
-                if (cont.isActive) cont.resume(TdApi.Error(500, err.message ?: "TDLib error"))
-            })
+            try {
+                c.send(function, { obj ->
+                    if (cont.isActive) cont.resume(obj)
+                }, { err ->
+                    if (cont.isActive) cont.resume(TdApi.Error(500, err.message ?: "TDLib error"))
+                })
+            } catch (t: Throwable) {
+                if (cont.isActive) cont.resume(TdApi.Error(500, t.message ?: "TDLib request exception"))
+            }
         }
     }
 

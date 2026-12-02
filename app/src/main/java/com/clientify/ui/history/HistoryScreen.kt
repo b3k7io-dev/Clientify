@@ -135,7 +135,7 @@ fun HistoryScreen(
             } else {
                 itemsIndexed(
                     items = history,
-                    key = { _, entry -> entry.id }
+                    key = { _, entry -> "hist_${entry.id}" }
                 ) { index, entry ->
                     StaggeredItem(index = index) {
                         SwipeToDeleteContainer(onDelete = { viewModel.delete(entry) }) {

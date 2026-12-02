@@ -482,7 +482,7 @@ fun SearchScreen(
 
                 itemsIndexed(
                     items = state.results,
-                    key = { _, ch -> ch.channelId }
+                    key = { _, ch -> "ch_${ch.channelId}" }
                 ) { index, channel ->
                     StaggeredItem(index = index) {
                         GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
