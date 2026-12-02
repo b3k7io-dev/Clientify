@@ -7,11 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -31,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -45,9 +43,10 @@ import com.clientify.ui.components.GlassCard
 import com.clientify.ui.components.SecondaryButton
 import com.clientify.ui.components.StaggeredItem
 import com.clientify.ui.components.SwipeToDeleteContainer
-import com.clientify.ui.theme.AccentBlue
 import com.clientify.ui.theme.TextMuted
+import com.clientify.ui.theme.TextMutedLight
 import com.clientify.ui.theme.TextSecondary
+import com.clientify.ui.theme.TextSecondaryLight
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -62,6 +61,10 @@ fun HistoryScreen(
     val exportMessage by viewModel.exportMessage.collectAsState()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val primary = MaterialTheme.colorScheme.primary
+    val secColor = if (isDark) TextSecondary else TextSecondaryLight
+    val mutedColor = if (isDark) TextMuted else TextMutedLight
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -84,7 +87,7 @@ fun HistoryScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)
         ) {
             item {
                 Row(
@@ -94,14 +97,13 @@ fun HistoryScreen(
                 ) {
                     Text(
                         text = "История",
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold
                     )
                     if (history.isNotEmpty()) {
                         SecondaryButton(
-                            text = "Экспорт JSON",
-                            onClick = { exportLauncher.launch("clientify_history.json") },
-                            tint = AccentBlue
+                            text = "JSON",
+                            onClick = { exportLauncher.launch("clientify_history.json") }
                         )
                     }
                 }
@@ -109,7 +111,7 @@ fun HistoryScreen(
 
             exportMessage?.let { msg ->
                 item {
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp, contentPadding = 12.dp) {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 10.dp, contentPadding = 10.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -117,7 +119,7 @@ fun HistoryScreen(
                         ) {
                             Text(msg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                             TextButton(onClick = { viewModel.dismissMessage() }) {
-                                Text("ОК", color = AccentBlue)
+                                Text("ОК", color = primary, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -128,8 +130,7 @@ fun HistoryScreen(
                 item {
                     EmptyStateCard(
                         type = EmptyIllustrationType.HISTORY,
-                        title = "История поисков пуста",
-                        subtitle = "Выполненные поисковые запросы автоматически сохраняются здесь для быстрого повтора."
+                        title = "История пуста"
                     )
                 }
             } else {
@@ -141,7 +142,8 @@ fun HistoryScreen(
                         SwipeToDeleteContainer(onDelete = { viewModel.delete(entry) }) {
                             GlassCard(
                                 modifier = Modifier.fillMaxWidth(),
-                                cornerRadius = 16.dp,
+                                cornerRadius = 14.dp,
+                                contentPadding = 12.dp,
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onRerunHistory(entry)
@@ -155,19 +157,13 @@ fun HistoryScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = entry.query,
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold
                                         )
-                                        Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = "Найдено: ${entry.resultCount} · ${formatDate(entry.createdAt)}",
-                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                            color = TextSecondary
-                                        )
-                                        Text(
-                                            text = "${entry.days} дн · Лимит ${entry.count} · Язык ${entry.lang}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = TextMuted
+                                            text = "${entry.resultCount} кан · ${entry.days}д · ${formatDate(entry.createdAt)}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = mutedColor
                                         )
                                     }
                                     IconButton(
@@ -175,14 +171,9 @@ fun HistoryScreen(
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onRerunHistory(entry)
                                         },
-                                        modifier = Modifier.size(44.dp)
+                                        modifier = Modifier.size(38.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Replay,
-                                            contentDescription = "Повторить",
-                                            tint = AccentBlue,
-                                            modifier = Modifier.size(20.dp)
-                                        )
+                                        Icon(Icons.Default.Replay, contentDescription = "Повторить", tint = secColor, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -199,7 +190,7 @@ fun HistoryScreen(
     }
 }
 
-private fun formatDate(timestamp: Long): String {
-    val sdf = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
-    return sdf.format(Date(timestamp))
+private fun formatDate(ts: Long): String {
+    val sdf = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault())
+    return sdf.format(Date(ts))
 }

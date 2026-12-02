@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -30,9 +29,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Cached
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -41,6 +38,7 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,7 +54,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -88,15 +85,15 @@ import com.clientify.ui.components.SearchResultSkeleton
 import com.clientify.ui.components.SecondaryButton
 import com.clientify.ui.components.SegmentedControl
 import com.clientify.ui.components.StaggeredItem
-import com.clientify.ui.theme.AccentBlue
 import com.clientify.ui.theme.Border
+import com.clientify.ui.theme.BorderHighlight
 import com.clientify.ui.theme.BorderLight
-import com.clientify.ui.theme.Error as ErrorColor
-import com.clientify.ui.theme.Success
 import com.clientify.ui.theme.SurfaceElevated
 import com.clientify.ui.theme.SurfaceElevatedLight
 import com.clientify.ui.theme.TextMuted
+import com.clientify.ui.theme.TextMutedLight
 import com.clientify.ui.theme.TextSecondary
+import com.clientify.ui.theme.TextSecondaryLight
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -116,6 +113,10 @@ fun SearchScreen(
     val clipboard = LocalClipboardManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val mutedColor = if (isDark) TextMuted else TextMutedLight
+    val secColor = if (isDark) TextSecondary else TextSecondaryLight
 
     val isOnline by NetworkUtils.observeConnectivity(context).collectAsState(
         initial = NetworkUtils.isOnline(context)
@@ -151,12 +152,12 @@ fun SearchScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)
         ) {
-            // Single-row clean top header
+            // Minimal Uzum + Vercel Top Bar
             item {
-                val quotaText = state.quota?.let { (limit, used, _) -> "$used / $limit" } ?: "0 / 15"
+                val quotaText = state.quota?.let { (limit, used, _) -> "$used/$limit" } ?: "0/15"
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -167,185 +168,190 @@ fun SearchScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         AnimatedClientifyLogo(
-                            size = 34.dp,
+                            size = 32.dp,
                             cornerRadius = 9.dp,
                             active = state.loading,
                             shimmerIdle = true
                         )
                         Text(
                             text = "Clientify",
-                            style = MaterialTheme.typography.headlineLarge,
+                            style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Text(
-                        text = "Квота $quotaText",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = TextSecondary
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isDark) SurfaceElevated else SurfaceElevatedLight)
+                            .border(1.dp, if (isDark) Border else BorderLight, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = quotaText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = secColor
+                        )
+                    }
                 }
             }
 
-            // Unified 3-column Bento KPI Bar
+            // Uzum-style compact search bar + inline filter button + chips
             item {
-                val quotaText = state.quota?.let { (limit, used, _) -> "$used/$limit" } ?: "0/15"
-                val withTg = state.stats?.first ?: state.results.count { it.extractedLinks.isNotEmpty() }
-                KpiBentoBar(
-                    items = listOf(
-                        Triple("Каналы", "${state.results.size}", MaterialTheme.colorScheme.onSurface),
-                        Triple("С Telegram", "$withTg", Success),
-                        Triple("Запросы", quotaText, AccentBlue)
-                    )
-                )
-            }
-
-            // Search Controls Card
-            item {
-                GlassCard(modifier = Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)), cornerRadius = 16.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        AppTextField(
-                            value = state.query,
-                            onValueChange = { viewModel.updateQuery(it) },
-                            label = "Тема или ключевое слово",
-                            placeholder = "Например: обзоры техники, дизайн",
-                            leadingIcon = {
-                                Icon(Icons.Default.Search, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(18.dp))
-                            },
-                            trailingIcon = {
-                                if (state.query.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = { viewModel.updateQuery("") },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(Icons.Default.Close, contentDescription = "Очистить", tint = TextMuted, modifier = Modifier.size(16.dp))
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)),
+                    cornerRadius = 14.dp,
+                    contentPadding = 12.dp
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AppTextField(
+                                value = state.query,
+                                onValueChange = { viewModel.updateQuery(it) },
+                                placeholder = "Тема каналов...",
+                                modifier = Modifier.weight(1f),
+                                leadingIcon = {
+                                    Icon(Icons.Default.Search, contentDescription = null, tint = mutedColor, modifier = Modifier.size(18.dp))
+                                },
+                                trailingIcon = {
+                                    if (state.query.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { viewModel.updateQuery("") },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.Default.Close, contentDescription = "Очистить", tint = mutedColor, modifier = Modifier.size(15.dp))
+                                        }
                                     }
-                                }
-                            },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = {
-                                keyboard?.hide()
-                                viewModel.search()
-                            })
-                        )
-
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Период активности",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondary
+                                },
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = {
+                                    keyboard?.hide()
+                                    if (isOnline) viewModel.search()
+                                })
                             )
-                            SegmentedControl(
-                                options = listOf(0 to "Все", 7 to "7 дн", 14 to "14 дн", 30 to "30 дн"),
-                                selected = state.days,
-                                onSelect = { viewModel.updateDays(it) }
-                            )
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Количество каналов",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondary
-                            )
-                            SegmentedControl(
-                                options = listOf(5 to "5", 10 to "10", 15 to "15", 25 to "25"),
-                                selected = state.count,
-                                onSelect = { viewModel.updateCount(it) }
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (state.advancedOpen) primary
+                                        else if (isDark) SurfaceElevated else SurfaceElevatedLight
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (state.advancedOpen) primary else if (isDark) Border else BorderLight,
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.toggleAdvanced()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Tune,
+                                    contentDescription = "Фильтры",
+                                    tint = if (state.advancedOpen) onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
 
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.toggleAdvanced()
-                                }
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(Icons.Default.Tune, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(17.dp))
-                                Text(
-                                    text = "Расширенные фильтры",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
+                            Box(modifier = Modifier.weight(1f)) {
+                                SegmentedControl(
+                                    options = listOf(0 to "Все", 7 to "7д", 14 to "14д", 30 to "30д"),
+                                    selected = state.days,
+                                    onSelect = { viewModel.updateDays(it) }
                                 )
                             }
-                            Text(
-                                text = if (state.advancedOpen) "Скрыть" else "Настроить",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = AccentBlue
-                            )
+                            Box(modifier = Modifier.weight(0.9f)) {
+                                SegmentedControl(
+                                    options = listOf(5 to "5", 10 to "10", 15 to "15", 25 to "25"),
+                                    selected = state.count,
+                                    onSelect = { viewModel.updateCount(it) }
+                                )
+                            }
                         }
 
                         AnimatedVisibility(visible = state.advancedOpen) {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 CardDivider()
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     AppTextField(
                                         value = if (state.minSubs == 0) "" else state.minSubs.toString(),
                                         onValueChange = { viewModel.updateMinSubs(it.toIntOrNull() ?: 0) },
-                                        label = "Мин. подписчиков",
+                                        label = "От подп.",
                                         placeholder = "0",
                                         modifier = Modifier.weight(1f)
                                     )
                                     AppTextField(
                                         value = state.maxSubs?.toString() ?: "",
                                         onValueChange = { viewModel.updateMaxSubs(it.toIntOrNull()) },
-                                        label = "Макс. подписчиков",
-                                        placeholder = "Без лимита",
+                                        label = "До подп.",
+                                        placeholder = "∞",
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
 
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = "Язык каналов",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = TextSecondary
-                                    )
-                                    SegmentedControl(
-                                        options = listOf("any" to "Любой", "ru" to "RU", "en" to "EN"),
-                                        selected = state.lang,
-                                        onSelect = { viewModel.updateLang(it) }
-                                    )
-                                }
+                                SegmentedControl(
+                                    options = listOf("any" to "Любой", "ru" to "RU", "en" to "EN"),
+                                    selected = state.lang,
+                                    onSelect = { viewModel.updateLang(it) }
+                                )
 
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
-                                            .fillMaxWidth()
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.dp))
                                             .clickable { viewModel.updateRequireChannelLink(!state.requireChannelLink) }
                                     ) {
                                         Checkbox(
                                             checked = state.requireChannelLink,
-                                            onCheckedChange = { viewModel.updateRequireChannelLink(it) }
+                                            onCheckedChange = { viewModel.updateRequireChannelLink(it) },
+                                            colors = CheckboxDefaults.colors(
+                                                checkedColor = primary,
+                                                checkmarkColor = onPrimary
+                                            )
                                         )
                                         Text(
-                                            text = "Только с Telegram в описании канала",
-                                            style = MaterialTheme.typography.bodySmall
+                                            text = "TG в описании",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = secColor
                                         )
                                     }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
-                                            .fillMaxWidth()
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.dp))
                                             .clickable { viewModel.updateRequireRecentLink(!state.requireRecentLink) }
                                     ) {
                                         Checkbox(
                                             checked = state.requireRecentLink,
-                                            onCheckedChange = { viewModel.updateRequireRecentLink(it) }
+                                            onCheckedChange = { viewModel.updateRequireRecentLink(it) },
+                                            colors = CheckboxDefaults.colors(
+                                                checkedColor = primary,
+                                                checkmarkColor = onPrimary
+                                            )
                                         )
                                         Text(
-                                            text = "Только с Telegram в недавних видео",
-                                            style = MaterialTheme.typography.bodySmall
+                                            text = "TG в видео",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = secColor
                                         )
                                     }
                                 }
@@ -354,9 +360,9 @@ fun SearchScreen(
 
                         LiquidGradientButton(
                             text = when {
-                                state.loading -> "Поиск и сбор Telegram..."
-                                !isOnline -> "Нет подключения"
-                                else -> "Искать каналы"
+                                state.loading -> "Поиск..."
+                                !isOnline -> "Нет сети"
+                                else -> "Найти"
                             },
                             onClick = {
                                 keyboard?.hide()
@@ -372,23 +378,71 @@ fun SearchScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(ErrorColor.copy(alpha = 0.12f))
-                                    .border(1.dp, ErrorColor.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
-                                    .padding(12.dp),
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isDark) SurfaceElevated else SurfaceElevatedLight)
+                                    .border(1.dp, if (isDark) BorderHighlight else BorderLight, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = ErrorColor, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
                                 Text(
                                     text = err,
-                                    color = ErrorColor,
                                     style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(onClick = { viewModel.retry() }) {
-                                    Text("Повтор", color = AccentBlue, fontWeight = FontWeight.SemiBold)
+                                    Text("Повтор", color = primary, fontWeight = FontWeight.SemiBold)
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Compact inline 3-stat strip
+            item {
+                val quotaText = state.quota?.let { (limit, used, _) -> "$used/$limit" } ?: "0/15"
+                val withTg = state.stats?.first ?: state.results.count { it.extractedLinks.isNotEmpty() }
+                KpiBentoBar(
+                    items = listOf(
+                        Triple("Каналы", "${state.results.size}", MaterialTheme.colorScheme.onSurface),
+                        Triple("Telegram", "$withTg", MaterialTheme.colorScheme.onSurface),
+                        Triple("Квота", quotaText, secColor)
+                    )
+                )
+            }
+
+            if (state.isFromCache && state.results.isNotEmpty()) {
+                item {
+                    val dateStr = state.cachedAt?.let {
+                        SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(it))
+                    } ?: ""
+                    Text(
+                        text = "Кэш · $dateStr",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = mutedColor,
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    )
+                }
+            }
+
+            state.harvestMessage?.let { msg ->
+                item {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 10.dp, contentPadding = 10.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { viewModel.dismissHarvestMessage() }) {
+                                Text("ОК", color = primary, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -397,84 +451,26 @@ fun SearchScreen(
 
             if (state.loading) {
                 items(3) { SearchResultSkeleton() }
-            }
-
-            if (!state.loading && state.isFromCache && state.results.isNotEmpty()) {
+            } else if (state.results.isNotEmpty()) {
                 item {
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp, contentPadding = 12.dp) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Default.Cached, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(16.dp))
-                            val dateStr = state.cachedAt?.let {
-                                SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(it))
-                            } ?: ""
-                            Text(
-                                text = "Показаны кэшированные результаты · $dateStr",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
-                            )
-                        }
-                    }
-                }
-            }
-
-            state.harvestMessage?.let { msg ->
-                item {
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp, contentPadding = 12.dp) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Success, modifier = Modifier.size(18.dp))
-                                Text(msg, style = MaterialTheme.typography.bodySmall)
-                            }
-                            TextButton(onClick = { viewModel.dismissHarvestMessage() }) {
-                                Text("ОК", color = AccentBlue)
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (!state.loading && state.results.isNotEmpty()) {
-                item {
-                    val (withTg, inDesc, inVid) = state.stats ?: Triple(0, 0, 0)
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Результаты · ${state.results.size}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Описание: $inDesc · Видео: $inVid",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
-                            )
-                        }
+                    val withTg = state.stats?.first ?: state.results.count { it.extractedLinks.isNotEmpty() }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Найдено: ${state.results.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = secColor
+                        )
                         if (withTg > 0) {
                             SecondaryButton(
-                                text = "Добавить все найденные Telegram в базу ($withTg)",
+                                text = "+ Все ($withTg)",
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     viewModel.harvestAllContacts()
-                                },
-                                tint = AccentBlue,
-                                modifier = Modifier.fillMaxWidth()
+                                }
                             )
                         }
                     }
@@ -485,36 +481,39 @@ fun SearchScreen(
                     key = { _, ch -> "ch_${ch.channelId}" }
                 ) { index, channel ->
                     StaggeredItem(index = index) {
-                        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
+                            cornerRadius = 14.dp,
+                            contentPadding = 12.dp
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    if (channel.thumbnailUrl.isNotBlank()) {
-                                        AsyncImage(
-                                            model = channel.thumbnailUrl,
-                                            contentDescription = channel.title,
-                                            modifier = Modifier
-                                                .size(44.dp)
-                                                .clip(CircleShape)
-                                                .border(1.dp, if (isDark) Border else BorderLight, CircleShape),
-                                            contentScale = ContentScale.Crop
-                                        )
-                                    }
+                                    AsyncImage(
+                                        model = channel.thumbnailUrl,
+                                        contentDescription = channel.title,
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isDark) SurfaceElevated else SurfaceElevatedLight),
+                                        contentScale = ContentScale.Crop
+                                    )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = channel.title,
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${formatSubs(channel.subscriberCount)} подп. · ${channel.videoCount} видео · ${formatSubs(channel.viewCount)} просм.",
-                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                            color = TextSecondary,
+                                            text = "${formatSubs(channel.subscriberCount)} · ${channel.videoCount} видео · ${formatSubs(channel.viewCount)}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = mutedColor,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -528,54 +527,41 @@ fun SearchScreen(
                                             }
                                             runCatching { uriHandler.openUri(url) }
                                         },
-                                        modifier = Modifier.size(40.dp)
+                                        modifier = Modifier.size(36.dp)
                                     ) {
-                                        Icon(Icons.Default.OpenInNew, contentDescription = "Открыть канал", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.OpenInNew, contentDescription = "Открыть", tint = secColor, modifier = Modifier.size(16.dp))
                                     }
                                 }
 
                                 if (channel.description.isNotBlank()) {
                                     Text(
-                                        text = channel.description.take(180) + if (channel.description.length > 180) "…" else "",
+                                        text = channel.description.take(140) + if (channel.description.length > 140) "…" else "",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = TextMuted,
-                                        maxLines = 3,
+                                        color = secColor,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
 
                                 if (channel.extractedLinks.isNotEmpty()) {
                                     CardDivider()
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Telegram · ${channel.linkSource}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = TextSecondary
-                                        )
-                                    }
                                     FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         channel.extractedLinks.forEach { link ->
                                             val normalized = TelegramLinkExtractor.normalizeUsername(link)?.lowercase()
                                             val isSaved = normalized != null && normalized in savedUsernames
-                                            val chipBg = if (isSaved) {
-                                                Success.copy(alpha = 0.14f)
-                                            } else if (isDark) SurfaceElevated else SurfaceElevatedLight
-                                            val chipBorder = if (isSaved) Success.copy(alpha = 0.45f) else if (isDark) Border else BorderLight
-                                            val fg = if (isSaved) Success else AccentBlue
+                                            val chipBg = if (isSaved) primary else if (isDark) SurfaceElevated else SurfaceElevatedLight
+                                            val chipBorder = if (isSaved) primary else if (isDark) Border else BorderLight
+                                            val fg = if (isSaved) onPrimary else MaterialTheme.colorScheme.onSurface
 
                                             Row(
                                                 modifier = Modifier
-                                                    .heightIn(min = 36.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .heightIn(min = 32.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
                                                     .background(chipBg)
-                                                    .border(1.dp, chipBorder, RoundedCornerShape(10.dp))
+                                                    .border(1.dp, chipBorder, RoundedCornerShape(8.dp))
                                                     .clickable {
                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                         if (!isSaved) {
@@ -584,27 +570,27 @@ fun SearchScreen(
                                                             clipboard.setText(AnnotatedString(TelegramLinkExtractor.formatHandle(link)))
                                                         }
                                                     }
-                                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = if (isSaved) Icons.Default.Check else Icons.Default.Link,
                                                     contentDescription = null,
                                                     tint = fg,
-                                                    modifier = Modifier.size(14.dp)
+                                                    modifier = Modifier.size(13.dp)
                                                 )
                                                 Text(
                                                     text = TelegramLinkExtractor.formatHandle(link),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = if (isSaved) Success else MaterialTheme.colorScheme.onSurface
+                                                    color = fg
                                                 )
                                                 Icon(
                                                     imageVector = if (isSaved) Icons.Default.ContentCopy else Icons.Default.Add,
                                                     contentDescription = null,
                                                     tint = fg,
-                                                    modifier = Modifier.size(13.dp)
+                                                    modifier = Modifier.size(12.dp)
                                                 )
                                             }
                                         }
@@ -618,8 +604,7 @@ fun SearchScreen(
                 item {
                     EmptyStateCard(
                         type = EmptyIllustrationType.SEARCH,
-                        title = "Готово к поиску",
-                        subtitle = "Укажите тему и фильтры — Clientify соберёт YouTube-каналы и извлечёт личные Telegram-аккаунты."
+                        title = "Поиск каналов"
                     )
                 }
             }

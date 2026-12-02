@@ -46,14 +46,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import com.clientify.ui.components.AnimatedClientifyLogo
-import com.google.gson.Gson
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,16 +72,19 @@ import androidx.navigation.compose.rememberNavController
 import com.clientify.data.util.NetworkUtils
 import com.clientify.domain.model.SearchHistoryEntry
 import com.clientify.ui.broadcast.BroadcastScreen
+import com.clientify.ui.components.AnimatedClientifyLogo
 import com.clientify.ui.components.MeshBackground
 import com.clientify.ui.components.OfflineStatusBanner
 import com.clientify.ui.contacts.ContactsScreen
 import com.clientify.ui.history.HistoryScreen
 import com.clientify.ui.search.SearchScreen
 import com.clientify.ui.settings.SettingsScreen
-import com.clientify.ui.theme.AccentBlue
 import com.clientify.ui.theme.Border
 import com.clientify.ui.theme.BorderLight
 import com.clientify.ui.theme.TextMuted
+import com.clientify.ui.theme.TextMutedLight
+import com.google.gson.Gson
+import kotlinx.coroutines.delay
 
 sealed class Screen(val route: String, val title: String, val icon: ImageVector) {
     object Search : Screen("search", "Поиск", Icons.Default.Search)
@@ -119,7 +119,7 @@ fun ClientifyNavHost() {
 
     var showBrandIntro by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        delay(680L)
+        delay(440L)
         showBrandIntro = false
     }
 
@@ -161,32 +161,32 @@ fun ClientifyNavHost() {
                         val to = routeIndex(targetState.destination.route)
                         val dir = if (to >= from) 1 else -1
                         slideInHorizontally(
-                            animationSpec = tween(320, easing = FastOutSlowInEasing),
+                            animationSpec = tween(280, easing = FastOutSlowInEasing),
                             initialOffsetX = { fullWidth -> dir * (fullWidth / 5) }
-                        ) + fadeIn(tween(280, easing = FastOutSlowInEasing)) +
-                            scaleIn(initialScale = 0.985f, animationSpec = tween(280, easing = FastOutSlowInEasing))
+                        ) + fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                            scaleIn(initialScale = 0.99f, animationSpec = tween(240, easing = FastOutSlowInEasing))
                     },
                     exitTransition = {
                         val from = routeIndex(initialState.destination.route)
                         val to = routeIndex(targetState.destination.route)
                         val dir = if (to >= from) 1 else -1
                         slideOutHorizontally(
-                            animationSpec = tween(260, easing = FastOutSlowInEasing),
+                            animationSpec = tween(220, easing = FastOutSlowInEasing),
                             targetOffsetX = { fullWidth -> -dir * (fullWidth / 7) }
-                        ) + fadeOut(tween(220, easing = FastOutSlowInEasing)) +
-                            scaleOut(targetScale = 0.985f, animationSpec = tween(220, easing = FastOutSlowInEasing))
+                        ) + fadeOut(tween(190, easing = FastOutSlowInEasing)) +
+                            scaleOut(targetScale = 0.99f, animationSpec = tween(190, easing = FastOutSlowInEasing))
                     },
                     popEnterTransition = {
                         slideInHorizontally(
-                            animationSpec = tween(300, easing = FastOutSlowInEasing),
+                            animationSpec = tween(260, easing = FastOutSlowInEasing),
                             initialOffsetX = { fullWidth -> -fullWidth / 6 }
-                        ) + fadeIn(tween(260))
+                        ) + fadeIn(tween(220))
                     },
                     popExitTransition = {
                         slideOutHorizontally(
-                            animationSpec = tween(240, easing = FastOutSlowInEasing),
+                            animationSpec = tween(200, easing = FastOutSlowInEasing),
                             targetOffsetX = { fullWidth -> fullWidth / 6 }
-                        ) + fadeOut(tween(200))
+                        ) + fadeOut(tween(180))
                     }
                 ) {
                     composable(Screen.Search.route) {
@@ -227,9 +227,9 @@ fun ClientifyNavHost() {
 
         AnimatedVisibility(
             visible = showBrandIntro,
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(340, easing = FastOutSlowInEasing)) +
-                scaleOut(targetScale = 1.06f, animationSpec = tween(340, easing = FastOutSlowInEasing))
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(260, easing = FastOutSlowInEasing)) +
+                scaleOut(targetScale = 1.04f, animationSpec = tween(260, easing = FastOutSlowInEasing))
         ) {
             Box(
                 modifier = Modifier
@@ -239,16 +239,16 @@ fun ClientifyNavHost() {
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     AnimatedClientifyLogo(
-                        size = 88.dp,
-                        cornerRadius = 24.dp,
+                        size = 82.dp,
+                        cornerRadius = 22.dp,
                         active = true
                     )
                     Text(
                         text = "Clientify",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -265,9 +265,11 @@ private fun NativeBottomNavBar(
 ) {
     val haptic = LocalHapticFeedback.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val barBg = if (isDark) Color(0xFF0C0E13) else Color(0xFFFAFAFC)
+    val barBg = if (isDark) Color(0xFF050505) else Color(0xFFFFFFFF)
     val topDivider = if (isDark) Border else BorderLight
     val selectedIdx = items.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
+    val activeColor = MaterialTheme.colorScheme.primary
+    val mutedColor = if (isDark) TextMuted else TextMutedLight
 
     Column(
         modifier = Modifier
@@ -279,28 +281,27 @@ private fun NativeBottomNavBar(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
+                .height(58.dp)
                 .padding(horizontal = 4.dp)
         ) {
             val tabWidth = maxWidth / items.size.coerceAtLeast(1)
-            val indicatorWidth = 24.dp
+            val indicatorWidth = 22.dp
             val indicatorOffset by animateDpAsState(
                 targetValue = tabWidth * selectedIdx + (tabWidth - indicatorWidth) / 2,
                 animationSpec = spring(
-                    dampingRatio = 0.82f,
+                    dampingRatio = 0.85f,
                     stiffness = Spring.StiffnessMediumLow
                 ),
                 label = "navIndicatorOffset"
             )
 
-            // Smooth sliding top indicator pill
             Box(
                 modifier = Modifier
-                    .offset(x = indicatorOffset, y = 4.dp)
+                    .offset(x = indicatorOffset, y = 0.dp)
                     .width(indicatorWidth)
                     .height(2.5.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(AccentBlue)
+                    .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                    .background(activeColor)
             )
 
             Row(
@@ -311,19 +312,13 @@ private fun NativeBottomNavBar(
                 items.forEach { screen ->
                     val selected = currentRoute == screen.route
                     val itemInteraction = remember { MutableInteractionSource() }
-                    val targetColor = when {
-                        selected && isDark -> Color.White
-                        selected && !isDark -> AccentBlue
-                        isDark -> TextMuted
-                        else -> Color(0xFF6B7280)
-                    }
                     val animColor by animateColorAsState(
-                        targetValue = targetColor,
-                        animationSpec = tween(220),
+                        targetValue = if (selected) activeColor else mutedColor,
+                        animationSpec = tween(180),
                         label = "navColor"
                     )
                     val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.08f else 1f,
+                        targetValue = if (selected) 1.06f else 1f,
                         animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
                         label = "navIconScale"
                     )
@@ -344,8 +339,8 @@ private fun NativeBottomNavBar(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                            modifier = Modifier.padding(top = 6.dp)
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(top = 4.dp)
                         ) {
                             Icon(
                                 imageVector = screen.icon,
@@ -357,7 +352,7 @@ private fun NativeBottomNavBar(
                             )
                             Text(
                                 text = screen.title,
-                                fontSize = 11.sp,
+                                fontSize = 10.5.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 color = animColor,
                                 maxLines = 1,

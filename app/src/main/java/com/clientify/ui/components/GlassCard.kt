@@ -10,8 +10,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -25,14 +23,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.clientify.ui.theme.AccentBlue
 import com.clientify.ui.theme.Background
 import com.clientify.ui.theme.BackgroundLight
 import com.clientify.ui.theme.Border
@@ -40,11 +36,8 @@ import com.clientify.ui.theme.BorderLight
 import com.clientify.ui.theme.Surface
 import com.clientify.ui.theme.SurfaceLight
 import com.clientify.ui.theme.TextMuted
+import com.clientify.ui.theme.TextMutedLight
 
-/**
- * Clean neutral canvas with an ultra-subtle top ambient falloff.
- * Replaces multi-blob neon mesh gradients to keep forms calm and legible.
- */
 @Composable
 fun MeshBackground(
     modifier: Modifier = Modifier,
@@ -52,36 +45,21 @@ fun MeshBackground(
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val base = if (isDark) Background else BackgroundLight
-    val topTint = if (isDark) AccentBlue.copy(alpha = 0.055f) else AccentBlue.copy(alpha = 0.045f)
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(base)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(220.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(topTint, Color.Transparent)
-                    )
-                )
-        )
         content()
     }
 }
 
-/**
- * Assembled structural surface card with hairline border and subtle top edge highlight.
- * Single-elevation discipline: max 12% brightness delta over canvas.
- */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 16.dp,
-    contentPadding: Dp = 16.dp,
+    cornerRadius: Dp = 14.dp,
+    contentPadding: Dp = 14.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
@@ -89,7 +67,7 @@ fun GlassCard(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed && onClick != null) 0.985f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f),
         label = "cardScale"
     )
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -104,10 +82,10 @@ fun GlassCard(
         .drawBehind {
             if (isDark) {
                 drawLine(
-                    color = Color.White.copy(alpha = 0.06f),
-                    start = Offset(24f, 1f),
-                    end = Offset(size.width - 24f, 1f),
-                    strokeWidth = 1.5f
+                    color = Color.White.copy(alpha = 0.05f),
+                    start = Offset(20f, 1f),
+                    end = Offset(size.width - 20f, 1f),
+                    strokeWidth = 1f
                 )
             }
         }
@@ -137,15 +115,16 @@ fun SectionKicker(
     text: String,
     modifier: Modifier = Modifier
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     Text(
         text = text.uppercase(),
         style = MaterialTheme.typography.labelSmall.copy(
             fontSize = 11.sp,
-            letterSpacing = 0.6.sp,
+            letterSpacing = 0.7.sp,
             fontWeight = FontWeight.SemiBold
         ),
-        color = TextMuted,
-        modifier = modifier.padding(horizontal = 4.dp)
+        color = if (isDark) TextMuted else TextMutedLight,
+        modifier = modifier.padding(horizontal = 2.dp)
     )
 }
 

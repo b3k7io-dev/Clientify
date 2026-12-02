@@ -3,26 +3,24 @@ package com.clientify.ui.settings
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -41,6 +39,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -57,11 +57,15 @@ import com.clientify.ui.components.LiquidGradientButton
 import com.clientify.ui.components.SecondaryButton
 import com.clientify.ui.components.SectionKicker
 import com.clientify.ui.components.SegmentedControl
-import com.clientify.ui.theme.AccentBlue
-import com.clientify.ui.theme.Error as ErrorColor
-import com.clientify.ui.theme.Success
+import com.clientify.ui.theme.Border
+import com.clientify.ui.theme.BorderHighlight
+import com.clientify.ui.theme.BorderLight
+import com.clientify.ui.theme.SurfaceElevated
+import com.clientify.ui.theme.SurfaceElevatedLight
 import com.clientify.ui.theme.TextMuted
+import com.clientify.ui.theme.TextMutedLight
 import com.clientify.ui.theme.TextSecondary
+import com.clientify.ui.theme.TextSecondaryLight
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -81,100 +85,105 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val feedback by viewModel.feedbackMessage.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
 
-    var showYtKey by remember { mutableStateOf(false) }
+    var showYoutubeKey by remember { mutableStateOf(false) }
     var showTgHash by remember { mutableStateOf(false) }
     var confirmClearHistory by remember { mutableStateOf(false) }
     var confirmClearContacts by remember { mutableStateOf(false) }
+
     val haptic = LocalHapticFeedback.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val primary = MaterialTheme.colorScheme.primary
+    val secColor = if (isDark) TextSecondary else TextSecondaryLight
+    val mutedColor = if (isDark) TextMuted else TextMutedLight
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)
     ) {
         item {
             Text(
                 text = "Настройки",
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
         }
 
         feedback?.let { msg ->
             item {
-                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp, contentPadding = 12.dp) {
+                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 10.dp, contentPadding = 10.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Success, modifier = Modifier.size(18.dp))
-                            Text(msg, style = MaterialTheme.typography.bodySmall)
-                        }
+                        Text(msg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                         TextButton(onClick = { viewModel.dismissFeedback() }) {
-                            Text("ОК", color = AccentBlue)
+                            Text("ОК", color = primary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
         }
 
-        // Section: YouTube Data API v3
+        // YouTube API
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionKicker("YouTube Data API v3")
-                GlassCard(modifier = Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)), cornerRadius = 16.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SectionKicker("YouTube API")
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
+                    cornerRadius = 14.dp,
+                    contentPadding = 12.dp
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         AppTextField(
                             value = apiKey,
                             onValueChange = { viewModel.updateApiKey(it) },
                             label = "API ключ",
                             placeholder = "AIza...",
-                            visualTransformation = if (showYtKey) VisualTransformation.None else PasswordVisualTransformation(),
+                            visualTransformation = if (showYoutubeKey) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
                                 IconButton(
-                                    onClick = { showYtKey = !showYtKey },
-                                    modifier = Modifier.size(32.dp)
+                                    onClick = { showYoutubeKey = !showYoutubeKey },
+                                    modifier = Modifier.size(30.dp)
                                 ) {
                                     Icon(
-                                        imageVector = if (showYtKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = "Показать/скрыть ключ",
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(18.dp)
+                                        imageVector = if (showYoutubeKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = "Показать",
+                                        tint = secColor,
+                                        modifier = Modifier.size(17.dp)
                                     )
                                 }
                             }
                         )
-                        Text(
-                            text = "Google Cloud → APIs & Services → Credentials (без ограничений или Android SHA-1)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted
-                        )
-                        keyTestStatus?.let { (ok, statusMsg) ->
+                        keyTestStatus?.let { (ok, msg) ->
                             Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isDark) SurfaceElevated else SurfaceElevatedLight)
+                                    .border(1.dp, if (ok) primary else if (isDark) BorderHighlight else BorderLight, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
                                     imageVector = if (ok) Icons.Default.CheckCircle else Icons.Default.ErrorOutline,
                                     contentDescription = null,
-                                    tint = if (ok) Success else ErrorColor,
+                                    tint = if (ok) primary else secColor,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = statusMsg,
+                                    text = msg,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (ok) Success else ErrorColor
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
                         LiquidGradientButton(
-                            text = if (testingKey) "Проверяем ключ..." else "Сохранить и проверить API",
+                            text = if (testingKey) "Проверка..." else "Сохранить и проверить",
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 viewModel.saveAndValidateYoutubeKey()
@@ -187,12 +196,18 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             }
         }
 
-        // Section: Telegram MTProto
+        // Telegram MTProto
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionKicker("Telegram MTProto (TDLib)")
-                GlassCard(modifier = Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)), cornerRadius = 16.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SectionKicker("Telegram")
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
+                    cornerRadius = 14.dp,
+                    contentPadding = 12.dp
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         AppTextField(
                             value = tgApiId,
                             onValueChange = { viewModel.updateTgApiId(it) },
@@ -203,49 +218,50 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             value = tgApiHash,
                             onValueChange = { viewModel.updateTgApiHash(it) },
                             label = "API Hash",
-                            placeholder = "32-символьный хеш с my.telegram.org",
+                            placeholder = "my.telegram.org",
                             visualTransformation = if (showTgHash) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
                                 IconButton(
                                     onClick = { showTgHash = !showTgHash },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(30.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (showTgHash) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = "Показать/скрыть",
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(18.dp)
+                                        contentDescription = "Показать",
+                                        tint = secColor,
+                                        modifier = Modifier.size(17.dp)
                                     )
                                 }
                             }
-                        )
-                        Text(
-                            text = "Получите на my.telegram.org. Шифруется локально через Android KeyStore.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted
                         )
                     }
                 }
             }
         }
 
-        // Section: Outreach Settings
+        // Outreach Settings
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionKicker("Параметры рассылки")
-                GlassCard(modifier = Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)), cornerRadius = 16.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionKicker("Рассылка")
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
+                    cornerRadius = 14.dp,
+                    contentPadding = 12.dp
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AppTextField(
                                 value = delayMin,
                                 onValueChange = { viewModel.updateDelayMin(it) },
-                                label = "Пауза мин. (сек)",
+                                label = "Мин. (с)",
                                 modifier = Modifier.weight(1f)
                             )
                             AppTextField(
                                 value = delayMax,
                                 onValueChange = { viewModel.updateDelayMax(it) },
-                                label = "Пауза макс. (сек)",
+                                label = "Макс. (с)",
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -256,7 +272,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             else -> ""
                         }
                         SegmentedControl(
-                            options = listOf("15-25" to "15–25 с", "20-30" to "20–30 с", "30-60" to "30–60 с"),
+                            options = listOf("15-25" to "15–25с", "20-30" to "20–30с", "30-60" to "30–60с"),
                             selected = presetSelected,
                             onSelect = { key ->
                                 val (minP, maxP) = when (key) {
@@ -270,15 +286,15 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                         )
                         if (templates.isNotEmpty()) {
                             CardDivider()
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    text = "Шаблон по умолчанию",
+                                    text = "Шаблон",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = TextSecondary
+                                    color = secColor
                                 )
                                 FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     templates.forEach { tpl ->
                                         LiquidChip(
@@ -295,36 +311,42 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             }
         }
 
-        // Section: Quota & Appearance
+        // Quota & Theme
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionKicker("Квота и оформление")
-                GlassCard(modifier = Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)), cornerRadius = 16.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SectionKicker("Квота и тема")
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
+                    cornerRadius = 14.dp,
+                    contentPadding = 12.dp
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Дневная квота поисков",
+                                text = "Использовано",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 text = "$usedToday / $dailyLimit",
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                color = AccentBlue
+                                color = secColor
                             )
                         }
                         AppTextField(
                             value = dailyLimit,
                             onValueChange = { viewModel.updateDailyLimit(it) },
-                            label = "Лимит запросов в сутки"
+                            label = "Лимит / день"
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SecondaryButton(
-                                text = "Сбросить квоту",
+                                text = "Сброс квоты",
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     viewModel.resetQuota()
@@ -332,7 +354,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                                 modifier = Modifier.weight(1f)
                             )
                             LiquidGradientButton(
-                                text = if (saved) "Сохранено" else "Сохранить всё",
+                                text = if (saved) "Сохранено" else "Сохранить",
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     viewModel.saveAllSettings()
@@ -341,42 +363,35 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             )
                         }
                         CardDivider()
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Тема оформления",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondary
-                            )
-                            SegmentedControl(
-                                options = listOf("dark" to "Тёмная", "light" to "Светлая", "system" to "Система"),
-                                selected = themeMode,
-                                onSelect = { viewModel.setThemeMode(it) }
-                            )
-                        }
+                        SegmentedControl(
+                            options = listOf("dark" to "Тёмная", "light" to "Светлая", "system" to "Авто"),
+                            selected = themeMode,
+                            onSelect = { viewModel.setThemeMode(it) }
+                        )
                     }
                 }
             }
         }
 
-        // Section: Data Cleanup
+        // Data Cleanup
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SectionKicker("Данные")
-                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = 0.dp) {
+                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp, contentPadding = 0.dp) {
                     Column {
                         TextButton(
                             onClick = { confirmClearHistory = true },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = ErrorColor, modifier = Modifier.size(18.dp))
-                                Text("Очистить историю поисков", color = ErrorColor, style = MaterialTheme.typography.bodyMedium)
+                                Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = secColor, modifier = Modifier.size(17.dp))
+                                Text("Очистить историю", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                         CardDivider()
@@ -384,15 +399,15 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             onClick = { confirmClearContacts = true },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = ErrorColor, modifier = Modifier.size(18.dp))
-                                Text("Очистить контакты и журнал", color = ErrorColor, style = MaterialTheme.typography.bodyMedium)
+                                Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = secColor, modifier = Modifier.size(17.dp))
+                                Text("Очистить контакты", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -400,33 +415,38 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             }
         }
 
+        // Compact brand row
         item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 16.dp,
-                contentPadding = 14.dp
+                cornerRadius = 14.dp,
+                contentPadding = 12.dp
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    AnimatedClientifyLogo(
-                        size = 42.dp,
-                        cornerRadius = 11.dp,
-                        shimmerIdle = true
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AnimatedClientifyLogo(
+                            size = 34.dp,
+                            cornerRadius = 9.dp,
+                            shimmerIdle = true
+                        )
                         Text(
-                            text = "Clientify v1.5.1",
+                            text = "Clientify",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
-                        Text(
-                            text = "Встроенный YouTube-бэкенд · MTProto TDLib · Локальное шифрование",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted
-                        )
                     }
+                    Text(
+                        text = "v1.5.2",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = mutedColor
+                    )
                 }
             }
         }
@@ -436,14 +456,16 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         AlertDialog(
             onDismissRequest = { confirmClearHistory = false },
             title = { Text("Очистить историю?") },
-            text = { Text("Все сохранённые поисковые запросы будут удалены.") },
             confirmButton = {
                 Button(
                     onClick = {
                         viewModel.clearHistory()
                         confirmClearHistory = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ErrorColor)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
                     Text("Очистить")
                 }
@@ -455,15 +477,17 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     if (confirmClearContacts) {
         AlertDialog(
             onDismissRequest = { confirmClearContacts = false },
-            title = { Text("Очистить контакты?") },
-            text = { Text("Будут удалены все сохранённые контакты и журнал отправок.") },
+            title = { Text("Очистить контакты и журнал?") },
             confirmButton = {
                 Button(
                     onClick = {
                         viewModel.clearContacts()
                         confirmClearContacts = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ErrorColor)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
                     Text("Очистить")
                 }

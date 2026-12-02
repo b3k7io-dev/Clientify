@@ -12,14 +12,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
-    primary = AccentBlue,
-    secondary = AccentBlueBright,
-    tertiary = AccentBlue,
+    primary = MonoStrongDark,
+    secondary = MonoSoft,
+    tertiary = MonoDim,
     background = Background,
     surface = Surface,
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
+    onPrimary = Color(0xFF000000),
+    onSecondary = Color(0xFF000000),
+    onTertiary = Color(0xFF000000),
     onBackground = TextPrimary,
     onSurface = TextPrimary,
     surfaceVariant = SurfaceElevated,
@@ -28,14 +28,14 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = AccentBlue,
-    secondary = AccentBlueBright,
-    tertiary = AccentBlue,
+    primary = MonoStrongLight,
+    secondary = TextSecondaryLight,
+    tertiary = TextMutedLight,
     background = BackgroundLight,
     surface = SurfaceLight,
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
+    onPrimary = Color(0xFFFFFFFF),
+    onSecondary = Color(0xFFFFFFFF),
+    onTertiary = Color(0xFFFFFFFF),
     onBackground = TextPrimaryLight,
     onSurface = TextPrimaryLight,
     surfaceVariant = SurfaceElevatedLight,
