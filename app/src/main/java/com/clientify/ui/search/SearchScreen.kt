@@ -118,7 +118,7 @@ fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
-    val savedUsernames by viewModel.savedContactUsernames.collectAsState()
+    val savedUsernames by viewModel.savedUsernames.collectAsState()
     val context = LocalContext.current
     val isOnline by NetworkUtils.observeConnectivity(context).collectAsState(
         initial = NetworkUtils.isOnline(context)
@@ -134,7 +134,7 @@ fun SearchScreen(
 
     LaunchedEffect(rerunEntry?.id) {
         if (rerunEntry != null) {
-            viewModel.applyHistoryAndSearch(rerunEntry)
+            viewModel.searchWithHistoryEntry(rerunEntry)
             onRerunHandled()
         }
     }
@@ -149,7 +149,8 @@ fun SearchScreen(
     val pullRefreshState = rememberPullToRefreshState()
     LaunchedEffect(pullRefreshState.isRefreshing) {
         if (pullRefreshState.isRefreshing) {
-            if (isOnline && state.query.isNotBlank()) viewModel.search()
+            viewModel.refreshQuota()
+            if (isOnline && state.query.trim().length >= 2) viewModel.search()
             pullRefreshState.endRefresh()
         }
     }
