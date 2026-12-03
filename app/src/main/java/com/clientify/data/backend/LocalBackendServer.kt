@@ -329,9 +329,11 @@ class LocalBackendServer @Inject constructor(
                     searchRes = callGoogleYouTube("search", fallbackParams, apiKey)
                 }
             }
-            val json = searchRes.getOrElse { err ->
+            val json = searchRes.getOrNull()
+            if (json == null) {
                 if (matchedChannels.isNotEmpty()) break
-                return 502 to JSONObject().put("ok", false).put("error", err.message ?: "Ошибка поиска YouTube API").toString()
+                val errMsg = searchRes.exceptionOrNull()?.message ?: "Ошибка поиска YouTube API"
+                return 502 to JSONObject().put("ok", false).put("error", errMsg).toString()
             }
             val items = json.optJSONArray("items") ?: JSONArray()
             val videoIds = mutableListOf<String>()
