@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
@@ -89,9 +91,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clientify.app.R
-import com.clientify.ui.theme.Border
+import com.clientify.ui.theme.Background
+import com.clientify.ui.theme.BackgroundLight
 import com.clientify.ui.theme.BorderHighlight
-import com.clientify.ui.theme.BorderLight
+import com.clientify.ui.theme.BorderHighlightLight
+import com.clientify.ui.theme.MonoFont
+import com.clientify.ui.theme.MonoMetricStyle
+import com.clientify.ui.theme.SurfaceActive
+import com.clientify.ui.theme.SurfaceActiveLight
 import com.clientify.ui.theme.SurfaceElevated
 import com.clientify.ui.theme.SurfaceElevatedLight
 import com.clientify.ui.theme.SurfaceInput
@@ -103,6 +110,130 @@ import com.clientify.ui.theme.TextSecondaryLight
 import kotlinx.coroutines.delay
 
 @Composable
+fun UnifiedTopBar(
+    title: String,
+    scrolled: Boolean,
+    modifier: Modifier = Modifier,
+    logoActive: Boolean = false,
+    logoShimmer: Boolean = false,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val bgBase = if (isDark) Background else BackgroundLight
+    val surfaceTintAlpha by animateFloatAsState(
+        targetValue = if (scrolled) 0.90f else 0.72f,
+        animationSpec = tween(220),
+        label = "topBarAlpha"
+    )
+    val dividerAlpha by animateFloatAsState(
+        targetValue = if (scrolled) (if (isDark) 0.08f else 0.07f) else 0f,
+        animationSpec = tween(220),
+        label = "topBarDivider"
+    )
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            bgBase.copy(alpha = surfaceTintAlpha.coerceAtLeast(0.88f)),
+                            bgBase.copy(alpha = surfaceTintAlpha)
+                        )
+                    )
+                )
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AnimatedClientifyLogo(
+                        size = 28.dp,
+                        cornerRadius = 8.dp,
+                        active = logoActive,
+                        shimmerIdle = logoShimmer
+                    )
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (trailingContent != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        content = trailingContent
+                    )
+                }
+            }
+        }
+        HorizontalDivider(
+            thickness = 0.75.dp,
+            color = (if (isDark) Color.White else Color.Black).copy(alpha = dividerAlpha)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            bgBase.copy(alpha = if (scrolled) 0.45f else 0f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+    }
+}
+
+@Composable
+fun HeaderMetaPill(
+    text: String,
+    modifier: Modifier = Modifier,
+    dotColor: Color? = null
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val secColor = if (isDark) TextSecondary else TextSecondaryLight
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isDark) SurfaceInput else SurfaceInputLight)
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (dotColor != null) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = MonoFont,
+                fontFeatureSettings = "tnum"
+            ),
+            color = secColor
+        )
+    }
+}
+
+@Composable
 fun AppTextField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -111,6 +242,7 @@ fun AppTextField(
     placeholder: String = "",
     singleLine: Boolean = true,
     minLines: Int = 1,
+    isMono: Boolean = false,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
@@ -119,14 +251,16 @@ fun AppTextField(
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     var focused by remember { mutableStateOf(false) }
-
     val fill = if (isDark) SurfaceInput else SurfaceInputLight
     val primary = MaterialTheme.colorScheme.primary
-    val borderColor = when {
-        focused -> primary
-        isDark -> Border
-        else -> BorderLight
-    }
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            focused -> if (isDark) BorderHighlight else BorderHighlightLight
+            else -> Color.Transparent
+        },
+        animationSpec = tween(160),
+        label = "inputFocusBorder"
+    )
     val shape = RoundedCornerShape(12.dp)
 
     Column(modifier = modifier) {
@@ -145,7 +279,7 @@ fun AppTextField(
                 .heightIn(min = 46.dp)
                 .clip(shape)
                 .background(fill)
-                .border(width = if (focused) 1.25.dp else 1.dp, color = borderColor, shape = shape)
+                .border(width = if (focused) 1.dp else 0.75.dp, color = borderColor, shape = shape)
                 .padding(horizontal = 12.dp, vertical = if (singleLine) 0.dp else 11.dp),
             verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -164,7 +298,10 @@ fun AppTextField(
                 if (value.isEmpty() && placeholder.isNotEmpty()) {
                     Text(
                         text = placeholder,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = if (isMono) MonoFont else MaterialTheme.typography.bodyMedium.fontFamily,
+                            fontFeatureSettings = if (isMono) "tnum" else null
+                        ),
                         color = if (isDark) TextMuted else TextMutedLight,
                         maxLines = if (singleLine) 1 else minLines,
                         overflow = TextOverflow.Ellipsis
@@ -181,6 +318,8 @@ fun AppTextField(
                     cursorBrush = SolidColor(primary),
                     textStyle = TextStyle(
                         color = MaterialTheme.colorScheme.onSurface,
+                        fontFamily = if (isMono) MonoFont else MaterialTheme.typography.bodyMedium.fontFamily,
+                        fontFeatureSettings = if (isMono) "tnum" else null,
                         fontSize = 14.sp,
                         lineHeight = 20.sp,
                         fontWeight = FontWeight.Normal
@@ -202,22 +341,21 @@ fun <T> SegmentedControl(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isMonoNumbers: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val trackColor = if (isDark) Color(0xFF0A0A0A) else Color(0xFFF4F4F5)
-    val trackBorder = if (isDark) Border else BorderLight
-    val activeBg = if (isDark) Color(0xFF1F1F23) else Color.White
-    val activeBorder = if (isDark) BorderHighlight else BorderLight
+    val trackColor = if (isDark) SurfaceInput else SurfaceInputLight
+    val activeBg = if (isDark) SurfaceActive else Color.White
+    val activeEdge = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
     val selectedIdx = options.indexOfFirst { it.first == selected }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(11.dp))
             .background(trackColor)
-            .border(1.dp, trackBorder, RoundedCornerShape(10.dp))
             .padding(3.dp)
     ) {
         val segWidth = if (options.isNotEmpty()) maxWidth / options.size else maxWidth
@@ -225,8 +363,8 @@ fun <T> SegmentedControl(
             val thumbOffset by animateDpAsState(
                 targetValue = segWidth * selectedIdx,
                 animationSpec = spring(
-                    dampingRatio = 0.85f,
-                    stiffness = Spring.StiffnessMediumLow
+                    dampingRatio = 0.80f,
+                    stiffness = 430f
                 ),
                 label = "segThumbOffset"
             )
@@ -237,7 +375,7 @@ fun <T> SegmentedControl(
                     .height(34.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(activeBg)
-                    .border(1.dp, activeBorder, RoundedCornerShape(8.dp))
+                    .border(0.75.dp, activeEdge, RoundedCornerShape(8.dp))
             )
         }
 
@@ -247,6 +385,13 @@ fun <T> SegmentedControl(
         ) {
             options.forEach { (value, label) ->
                 val active = value == selected
+                val segInteraction = remember { MutableInteractionSource() }
+                val segPressed by segInteraction.collectIsPressedAsState()
+                val segScale by animateFloatAsState(
+                    targetValue = if (segPressed) 0.95f else 1f,
+                    animationSpec = spring(dampingRatio = 0.75f, stiffness = 500f),
+                    label = "segPressScale"
+                )
                 val textColor by animateColorAsState(
                     targetValue = if (active) MaterialTheme.colorScheme.onSurface else if (isDark) TextSecondary else TextSecondaryLight,
                     animationSpec = tween(180),
@@ -256,8 +401,12 @@ fun <T> SegmentedControl(
                     modifier = Modifier
                         .weight(1f)
                         .height(34.dp)
+                        .scale(segScale)
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable {
+                        .clickable(
+                            interactionSource = segInteraction,
+                            indication = null
+                        ) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelect(value)
                         }
@@ -266,7 +415,10 @@ fun <T> SegmentedControl(
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = if (isMonoNumbers) MonoFont else MaterialTheme.typography.labelMedium.fontFamily,
+                            fontFeatureSettings = "tnum"
+                        ),
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                         color = textColor,
                         maxLines = 1,
@@ -284,13 +436,13 @@ fun KpiBentoBar(
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val borderColor = if (isDark) Border else BorderLight
-    GlassCard(modifier = modifier.fillMaxWidth(), cornerRadius = 12.dp, contentPadding = 0.dp) {
+    val dividerColor = if (isDark) Color.White.copy(alpha = 0.055f) else Color.Black.copy(alpha = 0.06f)
+    GlassCard(modifier = modifier.fillMaxWidth(), cornerRadius = 14.dp, contentPadding = 0.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
-                .padding(vertical = 10.dp),
+                .padding(vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEachIndexed { idx, (label, value, color) ->
@@ -303,8 +455,7 @@ fun KpiBentoBar(
                 ) {
                     Text(
                         text = value,
-                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Bold,
+                        style = MonoMetricStyle,
                         color = color,
                         maxLines = 1
                     )
@@ -319,9 +470,9 @@ fun KpiBentoBar(
                 if (idx < items.lastIndex) {
                     Box(
                         modifier = Modifier
-                            .width(1.dp)
+                            .width(0.75.dp)
                             .fillMaxHeight()
-                            .background(borderColor)
+                            .background(dividerColor)
                     )
                 }
             }
@@ -337,20 +488,19 @@ fun StaggeredItem(
 ) {
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        delay((index.coerceAtMost(8) * 28).toLong())
+        delay((index.coerceAtMost(8) * 32).toLong())
         visible = true
     }
-
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn(animationSpec = tween(220)) +
+        enter = fadeIn(animationSpec = tween(250, easing = FastOutSlowInEasing)) +
             slideInVertically(
                 animationSpec = spring(
-                    dampingRatio = 0.86f,
-                    stiffness = Spring.StiffnessMediumLow
+                    dampingRatio = 0.84f,
+                    stiffness = 380f
                 ),
-                initialOffsetY = { it / 8 }
+                initialOffsetY = { it / 5 }
             )
     ) {
         content()
@@ -363,9 +513,8 @@ fun ShimmerBox(
     cornerRadius: Dp = 8.dp
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val base = if (isDark) Color(0xFF141414) else Color(0xFFEEEEF0)
-    val highlight = if (isDark) Color(0xFF222226) else Color(0xFFE2E2E5)
-
+    val base = if (isDark) SurfaceInput else SurfaceInputLight
+    val highlight = if (isDark) SurfaceElevated else SurfaceElevatedLight
     val transition = rememberInfiniteTransition(label = "shimmer")
     val translateAnim by transition.animateFloat(
         initialValue = 0f,
@@ -376,13 +525,11 @@ fun ShimmerBox(
         ),
         label = "shimmerTranslate"
     )
-
     val brush = Brush.linearGradient(
         colors = listOf(base, highlight, base),
         start = Offset(translateAnim - 320f, 0f),
         end = Offset(translateAnim, 200f)
     )
-
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(cornerRadius))
@@ -392,7 +539,7 @@ fun ShimmerBox(
 
 @Composable
 fun SearchResultSkeleton(modifier: Modifier = Modifier) {
-    GlassCard(modifier = modifier.fillMaxWidth(), cornerRadius = 14.dp, contentPadding = 14.dp) {
+    GlassCard(modifier = modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = 14.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -425,31 +572,36 @@ fun LiquidGradientButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.975f else 1f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 480f),
+        targetValue = if (isPressed && enabled) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = 500f),
         label = "btnScale"
+    )
+    val pressAlpha by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 0.88f else 1f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
+        label = "btnAlpha"
     )
     val bgColor = when {
         colors.isNotEmpty() -> colors.first()
         else -> MaterialTheme.colorScheme.primary
     }
     val fgColor = when {
-        colors.isNotEmpty() && colors.first().luminance() > 0.5f -> Color.Black
-        colors.isNotEmpty() -> Color.White
+        colors.isNotEmpty() && colors.first().luminance() > 0.5f -> Color(0xFF09090B)
+        colors.isNotEmpty() -> Color(0xFFFAFAFC)
         else -> MaterialTheme.colorScheme.onPrimary
     }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(12.dp)
 
     Box(
         modifier = modifier
             .scale(scale)
             .heightIn(min = 46.dp)
             .clip(shape)
-            .alpha(if (enabled) 1f else 0.42f)
+            .alpha(if (enabled) pressAlpha else 0.38f)
             .background(bgColor)
             .border(
-                width = if (colors.isNotEmpty()) 1.dp else 0.dp,
-                color = if (colors.isNotEmpty()) (if (isDark) BorderHighlight else BorderLight) else Color.Transparent,
+                width = if (colors.isNotEmpty()) 0.75.dp else 0.dp,
+                color = if (colors.isNotEmpty()) (if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)) else Color.Transparent,
                 shape = shape
             )
             .clickable(
@@ -468,16 +620,15 @@ fun LiquidGradientButton(
             ) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
-                    color = fgColor,
-                    strokeWidth = 2.dp
+                    strokeWidth = 2.dp,
+                    color = fgColor
                 )
                 Text(
                     text = text,
                     style = MaterialTheme.typography.labelLarge,
                     color = fgColor,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 1
                 )
             }
         } else {
@@ -505,23 +656,26 @@ fun SecondaryButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.975f else 1f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 480f),
-        label = "secBtnScale"
+        targetValue = if (isPressed && enabled) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = 500f),
+        label = "secScale"
+    )
+    val pressAlpha by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 0.85f else 1f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
+        label = "secAlpha"
     )
     val bg = if (isDark) SurfaceElevated else SurfaceElevatedLight
-    val border = if (isDark) Border else BorderLight
     val fg = tint ?: MaterialTheme.colorScheme.onSurface
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(12.dp)
 
     Box(
         modifier = modifier
             .scale(scale)
             .heightIn(min = 44.dp)
             .clip(shape)
-            .alpha(if (enabled) 1f else 0.45f)
+            .alpha(if (enabled) pressAlpha else 0.42f)
             .background(bg)
-            .border(1.dp, border, shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -535,7 +689,7 @@ fun SecondaryButton(
             text = text,
             style = MaterialTheme.typography.labelMedium,
             color = fg,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -551,40 +705,47 @@ fun LiquidChip(
 ) {
     val haptic = LocalHapticFeedback.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val primary = MaterialTheme.colorScheme.primary
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
-
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = 500f),
+        label = "chipScale"
+    )
     val bg by animateColorAsState(
         targetValue = when {
-            selected -> primary
-            isDark -> SurfaceElevated
-            else -> SurfaceElevatedLight
+            selected -> if (isDark) SurfaceActive else SurfaceActiveLight
+            isDark -> SurfaceInput
+            else -> SurfaceInputLight
         },
         animationSpec = tween(180),
         label = "chipBg"
     )
     val borderColor by animateColorAsState(
         targetValue = when {
-            selected -> primary
-            isDark -> Border
-            else -> BorderLight
+            selected -> if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f)
+            else -> Color.Transparent
         },
         animationSpec = tween(180),
         label = "chipBorder"
     )
     val fg by animateColorAsState(
-        targetValue = if (selected) onPrimary else if (isDark) TextSecondary else TextSecondaryLight,
+        targetValue = if (selected) MaterialTheme.colorScheme.onSurface else if (isDark) TextSecondary else TextSecondaryLight,
         animationSpec = tween(180),
         label = "chipFg"
     )
 
     Box(
         modifier = modifier
+            .scale(scale)
             .heightIn(min = 34.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(9.dp))
             .background(bg)
-            .border(1.dp, borderColor, RoundedCornerShape(8.dp))
-            .clickable {
+            .border(0.75.dp, borderColor, RoundedCornerShape(9.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
@@ -626,13 +787,12 @@ fun SwipeToDeleteContainer(
         enableDismissFromStartToEnd = false,
         backgroundContent = {
             val fg = if (isDark) Color.White else Color.Black
-            val bg = if (isDark) Color(0xFF18181B) else Color(0xFFE4E4E7)
+            val bg = if (isDark) SurfaceElevated else SurfaceElevatedLight
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(bg)
-                    .border(1.dp, if (isDark) BorderHighlight else BorderLight, RoundedCornerShape(14.dp))
                     .padding(horizontal = 18.dp),
                 contentAlignment = Alignment.CenterEnd
             ) {
@@ -644,13 +804,13 @@ fun SwipeToDeleteContainer(
                         text = "Удалить",
                         style = MaterialTheme.typography.labelMedium,
                         color = fg,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Medium
                     )
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Удалить",
                         tint = fg,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
@@ -664,7 +824,7 @@ fun SwipeToDeleteContainer(
 fun OfflineStatusBanner(modifier: Modifier = Modifier) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val fg = if (isDark) TextSecondary else TextSecondaryLight
-    GlassCard(
+    TonalInset(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = 10.dp,
         contentPadding = 10.dp
@@ -680,7 +840,7 @@ fun OfflineStatusBanner(modifier: Modifier = Modifier) {
                 modifier = Modifier.size(15.dp)
             )
             Text(
-                text = "Офлайн",
+                text = "Нет подключения",
                 style = MaterialTheme.typography.labelSmall,
                 color = fg,
                 fontWeight = FontWeight.Medium
@@ -699,123 +859,124 @@ fun EmptyStateCard(
     title: String,
     subtitle: String = "",
     actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
+    onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val mono = MaterialTheme.colorScheme.onSurface
-
-    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp, contentPadding = 20.dp) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            if (type == EmptyIllustrationType.SEARCH) {
-                AnimatedClientifyLogo(
-                    size = 48.dp,
-                    cornerRadius = 14.dp,
-                    shimmerIdle = true
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(if (isDark) SurfaceElevated else SurfaceElevatedLight)
-                        .border(1.dp, if (isDark) Border else BorderLight, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.size(22.dp)) {
-                        val stroke = Stroke(width = 3.0f, cap = StrokeCap.Round)
-                        val w = size.width
-                        val h = size.height
-                        when (type) {
-                            EmptyIllustrationType.SEARCH -> Unit
-                            EmptyIllustrationType.HISTORY -> {
-                                drawCircle(
-                                    color = mono,
-                                    radius = w * 0.36f,
-                                    center = Offset(w * 0.5f, h * 0.5f),
-                                    style = stroke
-                                )
-                                drawLine(
-                                    color = mono,
-                                    start = Offset(w * 0.5f, h * 0.30f),
-                                    end = Offset(w * 0.5f, h * 0.52f),
-                                    strokeWidth = 2.8f,
-                                    cap = StrokeCap.Round
-                                )
-                                drawLine(
-                                    color = mono,
-                                    start = Offset(w * 0.5f, h * 0.52f),
-                                    end = Offset(w * 0.68f, h * 0.62f),
-                                    strokeWidth = 2.8f,
-                                    cap = StrokeCap.Round
-                                )
+    val mono = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        if (type == EmptyIllustrationType.SEARCH) {
+            AnimatedClientifyLogo(
+                size = 50.dp,
+                cornerRadius = 14.dp,
+                shimmerIdle = true
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(50.dp)
+                    .clip(CircleShape)
+                    .background(if (isDark) SurfaceInput else SurfaceInputLight),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.size(22.dp)) {
+                    val stroke = Stroke(width = 2.8f, cap = StrokeCap.Round)
+                    val w = size.width
+                    val h = size.height
+                    when (type) {
+                        EmptyIllustrationType.SEARCH -> Unit
+                        EmptyIllustrationType.HISTORY -> {
+                            drawCircle(
+                                color = mono,
+                                radius = w * 0.36f,
+                                center = Offset(w * 0.5f, h * 0.5f),
+                                style = stroke
+                            )
+                            drawLine(
+                                color = mono,
+                                start = Offset(w * 0.5f, h * 0.30f),
+                                end = Offset(w * 0.5f, h * 0.52f),
+                                strokeWidth = 2.6f,
+                                cap = StrokeCap.Round
+                            )
+                            drawLine(
+                                color = mono,
+                                start = Offset(w * 0.5f, h * 0.52f),
+                                end = Offset(w * 0.68f, h * 0.62f),
+                                strokeWidth = 2.6f,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                        EmptyIllustrationType.CONTACTS -> {
+                            drawCircle(
+                                color = mono,
+                                radius = w * 0.16f,
+                                center = Offset(w * 0.5f, h * 0.34f),
+                                style = stroke
+                            )
+                            drawRoundRect(
+                                color = mono,
+                                topLeft = Offset(w * 0.22f, h * 0.58f),
+                                size = Size(w * 0.56f, h * 0.26f),
+                                cornerRadius = CornerRadius(w * 0.14f, w * 0.14f),
+                                style = stroke
+                            )
+                        }
+                        EmptyIllustrationType.BROADCAST -> {
+                            val path = Path().apply {
+                                moveTo(w * 0.12f, h * 0.48f)
+                                lineTo(w * 0.88f, h * 0.16f)
+                                lineTo(w * 0.64f, h * 0.86f)
+                                lineTo(w * 0.46f, h * 0.56f)
+                                close()
                             }
-                            EmptyIllustrationType.CONTACTS -> {
-                                drawCircle(
-                                    color = mono,
-                                    radius = w * 0.16f,
-                                    center = Offset(w * 0.5f, h * 0.34f),
-                                    style = stroke
-                                )
-                                drawRoundRect(
-                                    color = mono,
-                                    topLeft = Offset(w * 0.22f, h * 0.58f),
-                                    size = Size(w * 0.56f, h * 0.26f),
-                                    cornerRadius = CornerRadius(w * 0.14f, w * 0.14f),
-                                    style = stroke
-                                )
-                            }
-                            EmptyIllustrationType.BROADCAST -> {
-                                val path = Path().apply {
-                                    moveTo(w * 0.12f, h * 0.48f)
-                                    lineTo(w * 0.88f, h * 0.16f)
-                                    lineTo(w * 0.64f, h * 0.86f)
-                                    lineTo(w * 0.46f, h * 0.56f)
-                                    close()
-                                }
-                                drawPath(path = path, color = mono, style = stroke)
-                                drawLine(
-                                    color = mono,
-                                    start = Offset(w * 0.46f, h * 0.56f),
-                                    end = Offset(w * 0.88f, h * 0.16f),
-                                    strokeWidth = 2.4f,
-                                    cap = StrokeCap.Round
-                                )
-                            }
+                            drawPath(path = path, color = mono, style = stroke)
+                            drawLine(
+                                color = mono,
+                                start = Offset(w * 0.46f, h * 0.56f),
+                                end = Offset(w * 0.88f, h * 0.16f),
+                                strokeWidth = 2.4f,
+                                cap = StrokeCap.Round
+                            )
                         }
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+            textAlign = TextAlign.Center
+        )
+        if (subtitle.isNotBlank()) {
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isDark) TextMuted else TextMutedLight,
                 textAlign = TextAlign.Center
             )
-            if (subtitle.isNotBlank()) {
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isDark) TextSecondary else TextSecondaryLight,
-                    textAlign = TextAlign.Center
-                )
-            }
-            if (actionLabel != null && onAction != null) {
-                Spacer(modifier = Modifier.height(12.dp))
-                LiquidGradientButton(
-                    text = actionLabel,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onAction()
-                    },
-                    modifier = Modifier.fillMaxWidth(0.68f)
-                )
-            }
+        }
+        if (actionLabel != null && onAction != null) {
+            Spacer(modifier = Modifier.height(16.dp))
+            LiquidGradientButton(
+                text = actionLabel,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onAction()
+                },
+                modifier = Modifier.fillMaxWidth(0.58f)
+            )
         }
     }
 }
@@ -831,7 +992,6 @@ fun AnimatedClientifyLogo(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
-
     val entryScale by animateFloatAsState(
         targetValue = if (appeared) 1f else 0.80f,
         animationSpec = spring(
@@ -840,7 +1000,6 @@ fun AnimatedClientifyLogo(
         ),
         label = "logoEntryScale"
     )
-
     val runAnim = active || shimmerIdle
     val infiniteTransition = rememberInfiniteTransition(label = "logoMotion")
     val animPulse by infiniteTransition.animateFloat(
@@ -874,10 +1033,9 @@ fun AnimatedClientifyLogo(
     val pulseScale = if (active) animPulse else 1f
     val monoPrimary = if (isDark) Color.White else Color(0xFF18181B)
     val borderColor = when {
-        active -> monoPrimary.copy(alpha = animRingAlpha.coerceIn(0.25f, 0.9f))
-        shimmerIdle -> if (isDark) Color.White.copy(alpha = 0.28f) else BorderLight
-        isDark -> Border
-        else -> BorderLight
+        active -> monoPrimary.copy(alpha = animRingAlpha.coerceIn(0.25f, 0.85f))
+        shimmerIdle -> if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.10f)
+        else -> if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
     }
     val shape = RoundedCornerShape(cornerRadius)
 
@@ -886,8 +1044,8 @@ fun AnimatedClientifyLogo(
             .size(size)
             .scale(entryScale * pulseScale)
             .clip(shape)
-            .background(Color.Black)
-            .border(if (active) 1.5.dp else 1.dp, borderColor, shape),
+            .background(Color(0xFF0A0A0C))
+            .border(if (active) 1.25.dp else 0.75.dp, borderColor, shape),
         contentAlignment = Alignment.Center
     ) {
         Image(
@@ -903,7 +1061,7 @@ fun AnimatedClientifyLogo(
                     brush = Brush.linearGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color.White.copy(alpha = if (active) 0.26f else 0.14f),
+                            Color.White.copy(alpha = if (active) 0.24f else 0.12f),
                             Color.Transparent
                         ),
                         start = Offset(x - this.size.width * 0.45f, 0f),

@@ -2,6 +2,8 @@ package com.clientify.ui.history
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,9 +11,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,9 +30,12 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -40,9 +48,15 @@ import com.clientify.domain.model.SearchHistoryEntry
 import com.clientify.ui.components.EmptyIllustrationType
 import com.clientify.ui.components.EmptyStateCard
 import com.clientify.ui.components.GlassCard
-import com.clientify.ui.components.SecondaryButton
+import com.clientify.ui.components.HeaderMetaPill
 import com.clientify.ui.components.StaggeredItem
 import com.clientify.ui.components.SwipeToDeleteContainer
+import com.clientify.ui.components.TonalInset
+import com.clientify.ui.components.UnifiedTopBar
+import com.clientify.ui.theme.MonoCaptionStyle
+import com.clientify.ui.theme.MonoFont
+import com.clientify.ui.theme.SurfaceElevated
+import com.clientify.ui.theme.SurfaceElevatedLight
 import com.clientify.ui.theme.TextMuted
 import com.clientify.ui.theme.TextMutedLight
 import com.clientify.ui.theme.TextSecondary
@@ -72,6 +86,13 @@ fun HistoryScreen(
         uri?.let { viewModel.exportHistoryJson(context, it) }
     }
 
+    val listState = rememberLazyListState()
+    val isScrolled by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 8
+        }
+    }
+
     val pullRefreshState = rememberPullToRefreshState()
     LaunchedEffect(pullRefreshState.isRefreshing) {
         if (pullRefreshState.isRefreshing) {
@@ -85,33 +106,14 @@ fun HistoryScreen(
             .nestedScroll(pullRefreshState.nestedScrollConnection)
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 24.dp)
         ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "История",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (history.isNotEmpty()) {
-                        SecondaryButton(
-                            text = "JSON",
-                            onClick = { exportLauncher.launch("clientify_history.json") }
-                        )
-                    }
-                }
-            }
-
             exportMessage?.let { msg ->
                 item {
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 10.dp, contentPadding = 10.dp) {
+                    TonalInset(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp, contentPadding = 10.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -130,7 +132,8 @@ fun HistoryScreen(
                 item {
                     EmptyStateCard(
                         type = EmptyIllustrationType.HISTORY,
-                        title = "История пуста"
+                        title = "История пуста",
+                        subtitle = "Поисковые запросы появятся здесь"
                     )
                 }
             } else {
@@ -142,8 +145,8 @@ fun HistoryScreen(
                         SwipeToDeleteContainer(onDelete = { viewModel.delete(entry) }) {
                             GlassCard(
                                 modifier = Modifier.fillMaxWidth(),
-                                cornerRadius = 14.dp,
-                                contentPadding = 12.dp,
+                                cornerRadius = 16.dp,
+                                contentPadding = 13.dp,
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onRerunHistory(entry)
@@ -154,7 +157,10 @@ fun HistoryScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
                                         Text(
                                             text = entry.query,
                                             style = MaterialTheme.typography.titleSmall,
@@ -162,7 +168,7 @@ fun HistoryScreen(
                                         )
                                         Text(
                                             text = "${entry.resultCount} кан · ${entry.days}д · ${formatDate(entry.createdAt)}",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            style = MonoCaptionStyle,
                                             color = mutedColor
                                         )
                                     }
@@ -183,9 +189,36 @@ fun HistoryScreen(
             }
         }
 
+        UnifiedTopBar(
+            title = "История",
+            scrolled = isScrolled,
+            logoShimmer = true,
+            modifier = Modifier.align(Alignment.TopCenter),
+            trailingContent = {
+                HeaderMetaPill(text = "${history.size}")
+                if (history.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isDark) SurfaceElevated else SurfaceElevatedLight)
+                            .clickable { exportLauncher.launch("clientify_history.json") }
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = "JSON",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        )
+
         PullToRefreshContainer(
             state = pullRefreshState,
-            modifier = Modifier.align(Alignment.TopCenter)
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 56.dp)
         )
     }
 }

@@ -3,6 +3,9 @@ package com.clientify.ui.contacts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,11 +13,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +28,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -47,6 +52,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +61,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -70,16 +78,22 @@ import com.clientify.ui.components.AppTextField
 import com.clientify.ui.components.EmptyIllustrationType
 import com.clientify.ui.components.EmptyStateCard
 import com.clientify.ui.components.GlassCard
+import com.clientify.ui.components.HeaderMetaPill
 import com.clientify.ui.components.LiquidChip
 import com.clientify.ui.components.LiquidGradientButton
 import com.clientify.ui.components.SecondaryButton
 import com.clientify.ui.components.SegmentedControl
 import com.clientify.ui.components.StaggeredItem
 import com.clientify.ui.components.SwipeToDeleteContainer
-import com.clientify.ui.theme.Border
-import com.clientify.ui.theme.BorderLight
+import com.clientify.ui.components.TonalInset
+import com.clientify.ui.components.UnifiedTopBar
+import com.clientify.ui.theme.MonoFont
+import com.clientify.ui.theme.SurfaceActive
+import com.clientify.ui.theme.SurfaceActiveLight
 import com.clientify.ui.theme.SurfaceElevated
 import com.clientify.ui.theme.SurfaceElevatedLight
+import com.clientify.ui.theme.SurfaceInput
+import com.clientify.ui.theme.SurfaceInputLight
 import com.clientify.ui.theme.TextMuted
 import com.clientify.ui.theme.TextMutedLight
 import com.clientify.ui.theme.TextSecondary
@@ -91,25 +105,30 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
     val contacts by viewModel.contacts.collectAsState()
     val templates by viewModel.templates.collectAsState()
     val banner by viewModel.statusBanner.collectAsState()
-
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddContact by remember { mutableStateOf(false) }
     var showTemplateDialog by remember { mutableStateOf(false) }
     var editingTemplate by remember { mutableStateOf<MessageTemplate?>(null) }
-
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val primary = MaterialTheme.colorScheme.primary
 
+    val contactsListState = rememberLazyListState()
+    val templatesListState = rememberLazyListState()
+    val isScrolled by remember(selectedTab) {
+        derivedStateOf {
+            val s = if (selectedTab == 0) contactsListState else templatesListState
+            s.firstVisibleItemIndex > 0 || s.firstVisibleItemScrollOffset > 8
+        }
+    }
+
     val exportCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri -> uri?.let { viewModel.exportCsv(context, it) } }
-
     val exportJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> uri?.let { viewModel.exportJson(context, it) } }
-
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { viewModel.importBackup(context, it) } }
@@ -124,75 +143,52 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
             .fillMaxSize()
             .nestedScroll(pullRefreshState.nestedScrollConnection)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-        ) {
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Лиды",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isDark) SurfaceElevated else SurfaceElevatedLight)
-                        .border(1.dp, if (isDark) Border else BorderLight, RoundedCornerShape(10.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (selectedTab == 0) showAddContact = true else {
-                                editingTemplate = null
-                                showTemplateDialog = true
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Добавить", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
-                }
-            }
+        Column(modifier = Modifier.fillMaxSize()) {
+            Spacer(modifier = Modifier.height(60.dp))
 
-            banner?.let { msg ->
-                Spacer(modifier = Modifier.height(8.dp))
-                GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 10.dp, contentPadding = 10.dp) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(msg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { viewModel.dismissBanner() }) {
-                            Text("ОК", color = primary, fontWeight = FontWeight.SemiBold)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                banner?.let { msg ->
+                    TonalInset(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp, contentPadding = 10.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(msg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { viewModel.dismissBanner() }) {
+                                Text("ОК", color = primary, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
-            }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            SegmentedControl(
-                options = listOf(0 to "Контакты (${contacts.size})", 1 to "Шаблоны (${templates.size})"),
-                selected = selectedTab,
-                onSelect = { selectedTab = it }
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+                SegmentedControl(
+                    options = listOf(0 to "Контакты (${contacts.size})", 1 to "Шаблоны (${templates.size})"),
+                    selected = selectedTab,
+                    onSelect = { selectedTab = it },
+                    isMonoNumbers = true
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
 
             AnimatedContent(
                 targetState = selectedTab,
                 transitionSpec = {
                     fadeIn(tween(200)) togetherWith fadeOut(tween(150))
                 },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 16.dp),
                 label = "contactsTabAnim"
             ) { tab ->
                 if (tab == 0) {
                     ContactsTab(
+                        listState = contactsListState,
                         contacts = contacts,
                         onAdd = { showAddContact = true },
                         onCycleStatus = viewModel::cycleStatus,
@@ -203,6 +199,7 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
                     )
                 } else {
                     TemplatesTab(
+                        listState = templatesListState,
                         templates = templates,
                         onAdd = {
                             editingTemplate = null
@@ -218,9 +215,48 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
             }
         }
 
+        UnifiedTopBar(
+            title = "Лиды",
+            scrolled = isScrolled,
+            logoShimmer = true,
+            modifier = Modifier.align(Alignment.TopCenter),
+            trailingContent = {
+                HeaderMetaPill(text = "${contacts.size}")
+                val addInteraction = remember { MutableInteractionSource() }
+                val addPressed by addInteraction.collectIsPressedAsState()
+                val addScale by animateFloatAsState(
+                    targetValue = if (addPressed) 0.92f else 1f,
+                    animationSpec = spring(dampingRatio = 0.76f, stiffness = 500f),
+                    label = "addBtnScale"
+                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .scale(addScale)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (isDark) SurfaceElevated else SurfaceElevatedLight)
+                        .clickable(
+                            interactionSource = addInteraction,
+                            indication = null
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (selectedTab == 0) showAddContact = true else {
+                                editingTemplate = null
+                                showTemplateDialog = true
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Добавить", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(17.dp))
+                }
+            }
+        )
+
         PullToRefreshContainer(
             state = pullRefreshState,
-            modifier = Modifier.align(Alignment.TopCenter)
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 56.dp)
         )
     }
 
@@ -250,6 +286,7 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
 
 @Composable
 private fun ContactsTab(
+    listState: LazyListState,
     contacts: List<Contact>,
     onAdd: () -> Unit,
     onCycleStatus: (Contact) -> Unit,
@@ -260,11 +297,8 @@ private fun ContactsTab(
 ) {
     val haptic = LocalHapticFeedback.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val primary = MaterialTheme.colorScheme.primary
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
     val mutedColor = if (isDark) TextMuted else TextMutedLight
     val secColor = if (isDark) TextSecondary else TextSecondaryLight
-
     var search by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf("all") }
 
@@ -285,6 +319,7 @@ private fun ContactsTab(
     }
 
     LazyColumn(
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp)
     ) {
@@ -350,6 +385,7 @@ private fun ContactsTab(
                 EmptyStateCard(
                     type = EmptyIllustrationType.CONTACTS,
                     title = if (contacts.isEmpty()) "Контактов нет" else "Ничего не найдено",
+                    subtitle = if (contacts.isEmpty()) "Сохраняйте лиды из поиска или добавьте вручную" else "",
                     actionLabel = if (contacts.isEmpty()) "Добавить" else null,
                     onAction = if (contacts.isEmpty()) onAdd else null
                 )
@@ -362,13 +398,16 @@ private fun ContactsTab(
         ) { index, contact ->
             StaggeredItem(index = index) {
                 SwipeToDeleteContainer(onDelete = { onDelete(contact) }) {
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp, contentPadding = 12.dp) {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp, contentPadding = 13.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(
                                     text = contact.channelTitle,
                                     style = MaterialTheme.typography.titleSmall,
@@ -378,7 +417,7 @@ private fun ContactsTab(
                                 )
                                 Text(
                                     text = contact.contactValue,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFont),
                                     color = secColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -395,13 +434,37 @@ private fun ContactsTab(
                                     "failed" -> "Ошибка"
                                     else -> "Очередь"
                                 }
+                                val badgeInteraction = remember { MutableInteractionSource() }
+                                val badgePressed by badgeInteraction.collectIsPressedAsState()
+                                val badgeScale by animateFloatAsState(
+                                    targetValue = if (badgePressed) 0.94f else 1f,
+                                    animationSpec = spring(dampingRatio = 0.76f, stiffness = 500f),
+                                    label = "statusBadgeScale"
+                                )
+                                val badgeBg by animateColorAsState(
+                                    targetValue = when {
+                                        isDone -> if (isDark) SurfaceActive else SurfaceActiveLight
+                                        isDark -> SurfaceInput
+                                        else -> SurfaceInputLight
+                                    },
+                                    animationSpec = tween(180),
+                                    label = "statusBadgeBg"
+                                )
+                                val badgeEdge = if (isDone) {
+                                    if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f)
+                                } else Color.Transparent
+
                                 Box(
                                     modifier = Modifier
+                                        .scale(badgeScale)
                                         .heightIn(min = 32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isDone) primary else if (isDark) SurfaceElevated else SurfaceElevatedLight)
-                                        .border(1.dp, if (isDone) primary else if (isDark) Border else BorderLight, RoundedCornerShape(8.dp))
-                                        .clickable {
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(badgeBg)
+                                        .border(0.75.dp, badgeEdge, RoundedCornerShape(9.dp))
+                                        .clickable(
+                                            interactionSource = badgeInteraction,
+                                            indication = null
+                                        ) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onCycleStatus(contact)
                                         }
@@ -411,8 +474,8 @@ private fun ContactsTab(
                                     Text(
                                         text = statusText,
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isDone) onPrimary else secColor
+                                        fontWeight = if (isDone) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (isDone) MaterialTheme.colorScheme.onSurface else secColor
                                     )
                                 }
                                 IconButton(
@@ -440,6 +503,7 @@ private fun ContactsTab(
 
 @Composable
 private fun TemplatesTab(
+    listState: LazyListState,
     templates: List<MessageTemplate>,
     onAdd: () -> Unit,
     onEdit: (MessageTemplate) -> Unit,
@@ -451,6 +515,7 @@ private fun TemplatesTab(
     val secColor = if (isDark) TextSecondary else TextSecondaryLight
 
     LazyColumn(
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp)
     ) {
@@ -464,16 +529,15 @@ private fun TemplatesTab(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-
         if (templates.isEmpty()) {
             item {
                 EmptyStateCard(
                     type = EmptyIllustrationType.BROADCAST,
-                    title = "Шаблонов нет"
+                    title = "Шаблонов нет",
+                    subtitle = "Создайте первый шаблон сообщения"
                 )
             }
         }
-
         itemsIndexed(
             items = templates,
             key = { _, t -> "tpl_${t.id}" }
@@ -482,8 +546,8 @@ private fun TemplatesTab(
                 SwipeToDeleteContainer(onDelete = { onDelete(template) }) {
                     GlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 14.dp,
-                        contentPadding = 12.dp,
+                        cornerRadius = 16.dp,
+                        contentPadding = 13.dp,
                         onClick = { onEdit(template) }
                     ) {
                         Row(
@@ -491,27 +555,26 @@ private fun TemplatesTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.Top
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 Text(
                                     text = template.name,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
-                                Spacer(modifier = Modifier.height(3.dp))
                                 Text(
                                     text = template.body,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = secColor,
-                                    maxLines = 3,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Row {
-                                IconButton(
-                                    onClick = { onEdit(template) },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Изменить", tint = secColor, modifier = Modifier.size(17.dp))
+                                IconButton(onClick = { onEdit(template) }, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Редактировать", tint = secColor, modifier = Modifier.size(16.dp))
                                 }
                                 IconButton(
                                     onClick = {
@@ -520,7 +583,7 @@ private fun TemplatesTab(
                                     },
                                     modifier = Modifier.size(36.dp)
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Удалить", tint = mutedColor, modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Default.Delete, contentDescription = "Удалить", tint = mutedColor, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -532,37 +595,31 @@ private fun TemplatesTab(
 }
 
 @Composable
-private fun AddContactDialog(onDismiss: () -> Unit, onAdd: (String, String, String) -> Unit) {
+private fun AddContactDialog(
+    onDismiss: () -> Unit,
+    onAdd: (String, String, String) -> Unit
+) {
     var title by remember { mutableStateOf("") }
     var value by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("telegram") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Новый контакт") },
+        title = { Text("Новый контакт", fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = "Канал"
-                )
-                AppTextField(
-                    value = value,
-                    onValueChange = { value = it },
-                    label = "@username или t.me/..."
-                )
-                AppTextField(
-                    value = type,
-                    onValueChange = { type = it },
-                    label = "Тип"
-                )
+                AppTextField(value = title, onValueChange = { title = it }, label = "Название")
+                AppTextField(value = value, onValueChange = { value = it }, label = "Контакт", placeholder = "@username", isMono = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LiquidChip(label = "Telegram", selected = type == "telegram", onClick = { type = "telegram" })
+                    LiquidChip(label = "Email", selected = type == "email", onClick = { type = "email" })
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onAdd(title, value, type) },
-                enabled = title.isNotBlank() && value.isNotBlank(),
+                onClick = { if (value.isNotBlank()) onAdd(title.ifBlank { value }, value, type) },
+                enabled = value.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -571,11 +628,12 @@ private fun AddContactDialog(onDismiss: () -> Unit, onAdd: (String, String, Stri
                 Text("Добавить")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        }
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TemplateEditorDialog(
     existing: MessageTemplate?,
@@ -583,46 +641,26 @@ private fun TemplateEditorDialog(
     onSave: (String, String) -> Unit
 ) {
     var name by remember { mutableStateOf(existing?.name ?: "") }
-    var body by remember {
-        mutableStateOf(
-            existing?.body ?: "Привет! Пишу по каналу «{title}»."
-        )
-    }
+    var body by remember { mutableStateOf(existing?.body ?: "") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Новый шаблон" else "Редактировать") },
+        title = { Text(if (existing == null) "Новый шаблон" else "Редактировать", fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = "Название"
-                )
+                AppTextField(value = name, onValueChange = { name = it }, label = "Название")
                 AppTextField(
                     value = body,
                     onValueChange = { body = it },
-                    label = "Текст",
+                    label = "Текст · {title}",
                     singleLine = false,
-                    minLines = 3
+                    minLines = 4
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LiquidChip(
-                        label = "+ {title}",
-                        selected = false,
-                        onClick = { body = "$body {title}".trim() }
-                    )
-                    LiquidChip(
-                        label = "+ {url}",
-                        selected = false,
-                        onClick = { body = "$body {url}".trim() }
-                    )
-                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name, body) },
+                onClick = { if (name.isNotBlank() && body.isNotBlank()) onSave(name, body) },
                 enabled = name.isNotBlank() && body.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -632,6 +670,8 @@ private fun TemplateEditorDialog(
                 Text("Сохранить")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        }
     )
 }

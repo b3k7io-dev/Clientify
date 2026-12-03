@@ -1,12 +1,17 @@
 package com.clientify.ui.search
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,15 +19,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -50,10 +54,14 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -73,23 +81,27 @@ import coil.compose.AsyncImage
 import com.clientify.data.util.NetworkUtils
 import com.clientify.data.util.TelegramLinkExtractor
 import com.clientify.domain.model.SearchHistoryEntry
-import com.clientify.ui.components.AnimatedClientifyLogo
 import com.clientify.ui.components.AppTextField
 import com.clientify.ui.components.CardDivider
 import com.clientify.ui.components.EmptyIllustrationType
 import com.clientify.ui.components.EmptyStateCard
 import com.clientify.ui.components.GlassCard
+import com.clientify.ui.components.HeaderMetaPill
 import com.clientify.ui.components.KpiBentoBar
 import com.clientify.ui.components.LiquidGradientButton
 import com.clientify.ui.components.SearchResultSkeleton
-import com.clientify.ui.components.SecondaryButton
 import com.clientify.ui.components.SegmentedControl
 import com.clientify.ui.components.StaggeredItem
-import com.clientify.ui.theme.Border
-import com.clientify.ui.theme.BorderHighlight
-import com.clientify.ui.theme.BorderLight
+import com.clientify.ui.components.TonalInset
+import com.clientify.ui.components.UnifiedTopBar
+import com.clientify.ui.theme.MonoCaptionStyle
+import com.clientify.ui.theme.MonoFont
+import com.clientify.ui.theme.SurfaceActive
+import com.clientify.ui.theme.SurfaceActiveLight
 import com.clientify.ui.theme.SurfaceElevated
 import com.clientify.ui.theme.SurfaceElevatedLight
+import com.clientify.ui.theme.SurfaceInput
+import com.clientify.ui.theme.SurfaceInputLight
 import com.clientify.ui.theme.TextMuted
 import com.clientify.ui.theme.TextMutedLight
 import com.clientify.ui.theme.TextSecondary
@@ -106,44 +118,43 @@ fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
-    val savedUsernames by viewModel.savedUsernames.collectAsState()
+    val savedUsernames by viewModel.savedContactUsernames.collectAsState()
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
-    val uriHandler = LocalUriHandler.current
-    val clipboard = LocalClipboardManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val primary = MaterialTheme.colorScheme.primary
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
-    val mutedColor = if (isDark) TextMuted else TextMutedLight
-    val secColor = if (isDark) TextSecondary else TextSecondaryLight
-
     val isOnline by NetworkUtils.observeConnectivity(context).collectAsState(
         initial = NetworkUtils.isOnline(context)
     )
+    val uriHandler = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val haptic = LocalHapticFeedback.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val primary = MaterialTheme.colorScheme.primary
+    val secColor = if (isDark) TextSecondary else TextSecondaryLight
+    val mutedColor = if (isDark) TextMuted else TextMutedLight
 
-    LaunchedEffect(rerunEntry) {
+    LaunchedEffect(rerunEntry?.id) {
         if (rerunEntry != null) {
-            viewModel.searchWithHistoryEntry(rerunEntry)
+            viewModel.applyHistoryAndSearch(rerunEntry)
             onRerunHandled()
+        }
+    }
+
+    val listState = rememberLazyListState()
+    val isScrolled by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 8
         }
     }
 
     val pullRefreshState = rememberPullToRefreshState()
     LaunchedEffect(pullRefreshState.isRefreshing) {
         if (pullRefreshState.isRefreshing) {
-            viewModel.refreshQuota()
-            if (state.query.trim().length >= 2 && isOnline) {
-                viewModel.search()
-            }
+            if (isOnline && state.query.isNotBlank()) viewModel.search()
             pullRefreshState.endRefresh()
         }
     }
-    LaunchedEffect(state.loading) {
-        if (!state.loading && pullRefreshState.isRefreshing) {
-            pullRefreshState.endRefresh()
-        }
-    }
+
+    val quotaText = state.quota?.let { (limit, used, _) -> "$used/$limit" } ?: "0/15"
 
     Box(
         modifier = Modifier
@@ -151,57 +162,18 @@ fun SearchScreen(
             .nestedScroll(pullRefreshState.nestedScrollConnection)
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 24.dp)
         ) {
-            // Minimal Uzum + Vercel Top Bar
-            item {
-                val quotaText = state.quota?.let { (limit, used, _) -> "$used/$limit" } ?: "0/15"
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        AnimatedClientifyLogo(
-                            size = 32.dp,
-                            cornerRadius = 9.dp,
-                            active = state.loading,
-                            shimmerIdle = true
-                        )
-                        Text(
-                            text = "Clientify",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isDark) SurfaceElevated else SurfaceElevatedLight)
-                            .border(1.dp, if (isDark) Border else BorderLight, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = quotaText,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = secColor
-                        )
-                    }
-                }
-            }
-
-            // Uzum-style compact search bar + inline filter button + chips
+            // Search Controls Card
             item {
                 GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .animateContentSize(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)),
-                    cornerRadius = 14.dp,
+                    cornerRadius = 16.dp,
                     contentPadding = 12.dp
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -234,20 +206,38 @@ fun SearchScreen(
                                     if (isOnline) viewModel.search()
                                 })
                             )
+
+                            val filterInteraction = remember { MutableInteractionSource() }
+                            val filterPressed by filterInteraction.collectIsPressedAsState()
+                            val filterScale by animateFloatAsState(
+                                targetValue = if (filterPressed) 0.94f else 1f,
+                                animationSpec = spring(dampingRatio = 0.76f, stiffness = 500f),
+                                label = "filterBtnScale"
+                            )
+                            val filterBg by animateColorAsState(
+                                targetValue = when {
+                                    state.advancedOpen -> if (isDark) SurfaceActive else SurfaceActiveLight
+                                    isDark -> SurfaceInput
+                                    else -> SurfaceInputLight
+                                },
+                                animationSpec = tween(180),
+                                label = "filterBg"
+                            )
+                            val filterEdge = if (state.advancedOpen) {
+                                if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f)
+                            } else Color.Transparent
+
                             Box(
                                 modifier = Modifier
                                     .size(46.dp)
+                                    .scale(filterScale)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        if (state.advancedOpen) primary
-                                        else if (isDark) SurfaceElevated else SurfaceElevatedLight
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (state.advancedOpen) primary else if (isDark) Border else BorderLight,
-                                        RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable {
+                                    .background(filterBg)
+                                    .border(0.75.dp, filterEdge, RoundedCornerShape(12.dp))
+                                    .clickable(
+                                        interactionSource = filterInteraction,
+                                        indication = null
+                                    ) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         viewModel.toggleAdvanced()
                                     },
@@ -256,7 +246,7 @@ fun SearchScreen(
                                 Icon(
                                     imageVector = Icons.Default.Tune,
                                     contentDescription = "Фильтры",
-                                    tint = if (state.advancedOpen) onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    tint = if (state.advancedOpen) MaterialTheme.colorScheme.onSurface else secColor,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -270,14 +260,16 @@ fun SearchScreen(
                                 SegmentedControl(
                                     options = listOf(0 to "Все", 7 to "7д", 14 to "14д", 30 to "30д"),
                                     selected = state.days,
-                                    onSelect = { viewModel.updateDays(it) }
+                                    onSelect = { viewModel.updateDays(it) },
+                                    isMonoNumbers = true
                                 )
                             }
                             Box(modifier = Modifier.weight(0.9f)) {
                                 SegmentedControl(
                                     options = listOf(5 to "5", 10 to "10", 15 to "15", 25 to "25"),
                                     selected = state.count,
-                                    onSelect = { viewModel.updateCount(it) }
+                                    onSelect = { viewModel.updateCount(it) },
+                                    isMonoNumbers = true
                                 )
                             }
                         }
@@ -291,6 +283,7 @@ fun SearchScreen(
                                         onValueChange = { viewModel.updateMinSubs(it.toIntOrNull() ?: 0) },
                                         label = "От подп.",
                                         placeholder = "0",
+                                        isMono = true,
                                         modifier = Modifier.weight(1f)
                                     )
                                     AppTextField(
@@ -298,16 +291,15 @@ fun SearchScreen(
                                         onValueChange = { viewModel.updateMaxSubs(it.toIntOrNull()) },
                                         label = "До подп.",
                                         placeholder = "∞",
+                                        isMono = true,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-
                                 SegmentedControl(
                                     options = listOf("any" to "Любой", "ru" to "RU", "en" to "EN"),
                                     selected = state.lang,
                                     onSelect = { viewModel.updateLang(it) }
                                 )
-
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -323,8 +315,8 @@ fun SearchScreen(
                                             checked = state.requireChannelLink,
                                             onCheckedChange = { viewModel.updateRequireChannelLink(it) },
                                             colors = CheckboxDefaults.colors(
-                                                checkedColor = primary,
-                                                checkmarkColor = onPrimary
+                                                checkedColor = if (isDark) SurfaceActive else SurfaceActiveLight,
+                                                checkmarkColor = MaterialTheme.colorScheme.onSurface
                                             )
                                         )
                                         Text(
@@ -344,8 +336,8 @@ fun SearchScreen(
                                             checked = state.requireRecentLink,
                                             onCheckedChange = { viewModel.updateRequireRecentLink(it) },
                                             colors = CheckboxDefaults.colors(
-                                                checkedColor = primary,
-                                                checkmarkColor = onPrimary
+                                                checkedColor = if (isDark) SurfaceActive else SurfaceActiveLight,
+                                                checkmarkColor = MaterialTheme.colorScheme.onSurface
                                             )
                                         )
                                         Text(
@@ -375,25 +367,21 @@ fun SearchScreen(
                         )
 
                         state.error?.let { err ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isDark) SurfaceElevated else SurfaceElevatedLight)
-                                    .border(1.dp, if (isDark) BorderHighlight else BorderLight, RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
-                                Text(
-                                    text = err,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(onClick = { viewModel.retry() }) {
-                                    Text("Повтор", color = primary, fontWeight = FontWeight.SemiBold)
+                            TonalInset(modifier = Modifier.fillMaxWidth(), cornerRadius = 10.dp, contentPadding = 10.dp) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = secColor, modifier = Modifier.size(16.dp))
+                                    Text(
+                                        text = err,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(onClick = { viewModel.retry() }) {
+                                        Text("Повтор", color = primary, fontWeight = FontWeight.SemiBold)
+                                    }
                                 }
                             }
                         }
@@ -401,9 +389,8 @@ fun SearchScreen(
                 }
             }
 
-            // Compact inline 3-stat strip
+            // Tabular KPI strip
             item {
-                val quotaText = state.quota?.let { (limit, used, _) -> "$used/$limit" } ?: "0/15"
                 val withTg = state.stats?.first ?: state.results.count { it.extractedLinks.isNotEmpty() }
                 KpiBentoBar(
                     items = listOf(
@@ -421,16 +408,16 @@ fun SearchScreen(
                     } ?: ""
                     Text(
                         text = "Кэш · $dateStr",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MonoCaptionStyle,
                         color = mutedColor,
-                        modifier = Modifier.padding(horizontal = 2.dp)
+                        modifier = Modifier.padding(horizontal = 4.dp)
                     )
                 }
             }
 
             state.harvestMessage?.let { msg ->
                 item {
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 10.dp, contentPadding = 10.dp) {
+                    TonalInset(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp, contentPadding = 10.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -452,43 +439,17 @@ fun SearchScreen(
             if (state.loading) {
                 items(3) { SearchResultSkeleton() }
             } else if (state.results.isNotEmpty()) {
-                item {
-                    val withTg = state.stats?.first ?: state.results.count { it.extractedLinks.isNotEmpty() }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Найдено: ${state.results.size}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = secColor
-                        )
-                        if (withTg > 0) {
-                            SecondaryButton(
-                                text = "+ Все ($withTg)",
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    viewModel.harvestAllContacts()
-                                }
-                            )
-                        }
-                    }
-                }
-
                 itemsIndexed(
                     items = state.results,
                     key = { _, ch -> "ch_${ch.channelId}" }
                 ) { index, channel ->
                     StaggeredItem(index = index) {
                         GlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-                            cornerRadius = 14.dp,
-                            contentPadding = 12.dp
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 16.dp,
+                            contentPadding = 14.dp
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -512,7 +473,7 @@ fun SearchScreen(
                                         )
                                         Text(
                                             text = "${formatSubs(channel.subscriberCount)} · ${channel.videoCount} видео · ${formatSubs(channel.viewCount)}",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            style = MonoCaptionStyle,
                                             color = mutedColor,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -552,17 +513,38 @@ fun SearchScreen(
                                         channel.extractedLinks.forEach { link ->
                                             val normalized = TelegramLinkExtractor.normalizeUsername(link)?.lowercase()
                                             val isSaved = normalized != null && normalized in savedUsernames
-                                            val chipBg = if (isSaved) primary else if (isDark) SurfaceElevated else SurfaceElevatedLight
-                                            val chipBorder = if (isSaved) primary else if (isDark) Border else BorderLight
-                                            val fg = if (isSaved) onPrimary else MaterialTheme.colorScheme.onSurface
+                                            val chipInteraction = remember { MutableInteractionSource() }
+                                            val chipPressed by chipInteraction.collectIsPressedAsState()
+                                            val chipScale by animateFloatAsState(
+                                                targetValue = if (chipPressed) 0.94f else 1f,
+                                                animationSpec = spring(dampingRatio = 0.76f, stiffness = 500f),
+                                                label = "handleChipScale"
+                                            )
+                                            val chipBg by animateColorAsState(
+                                                targetValue = when {
+                                                    isSaved -> if (isDark) SurfaceActive else SurfaceActiveLight
+                                                    isDark -> SurfaceInput
+                                                    else -> SurfaceInputLight
+                                                },
+                                                animationSpec = tween(180),
+                                                label = "handleChipBg"
+                                            )
+                                            val fg = if (isSaved) MaterialTheme.colorScheme.onSurface else secColor
+                                            val edge = if (isSaved) {
+                                                if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f)
+                                            } else Color.Transparent
 
                                             Row(
                                                 modifier = Modifier
+                                                    .scale(chipScale)
                                                     .heightIn(min = 32.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clip(RoundedCornerShape(9.dp))
                                                     .background(chipBg)
-                                                    .border(1.dp, chipBorder, RoundedCornerShape(8.dp))
-                                                    .clickable {
+                                                    .border(0.75.dp, edge, RoundedCornerShape(9.dp))
+                                                    .clickable(
+                                                        interactionSource = chipInteraction,
+                                                        indication = null
+                                                    ) {
                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                         if (!isSaved) {
                                                             viewModel.addSingleChannelContact(channel, link)
@@ -582,14 +564,16 @@ fun SearchScreen(
                                                 )
                                                 Text(
                                                     text = TelegramLinkExtractor.formatHandle(link),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.SemiBold,
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontFamily = MonoFont
+                                                    ),
+                                                    fontWeight = FontWeight.Medium,
                                                     color = fg
                                                 )
                                                 Icon(
                                                     imageVector = if (isSaved) Icons.Default.ContentCopy else Icons.Default.Add,
                                                     contentDescription = null,
-                                                    tint = fg,
+                                                    tint = fg.copy(alpha = 0.72f),
                                                     modifier = Modifier.size(12.dp)
                                                 )
                                             }
@@ -604,15 +588,29 @@ fun SearchScreen(
                 item {
                     EmptyStateCard(
                         type = EmptyIllustrationType.SEARCH,
-                        title = "Поиск каналов"
+                        title = "Поиск каналов",
+                        subtitle = "Введите тему для подбора лидов"
                     )
                 }
             }
         }
 
+        UnifiedTopBar(
+            title = "Поиск",
+            scrolled = isScrolled,
+            logoActive = state.loading,
+            logoShimmer = true,
+            modifier = Modifier.align(Alignment.TopCenter),
+            trailingContent = {
+                HeaderMetaPill(text = quotaText)
+            }
+        )
+
         PullToRefreshContainer(
             state = pullRefreshState,
-            modifier = Modifier.align(Alignment.TopCenter)
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 56.dp)
         )
     }
 }

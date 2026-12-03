@@ -2,34 +2,37 @@ package com.clientify.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Vercel Pure Monochrome Dark Palette
-val Background = Color(0xFF000000)
-val Surface = Color(0xFF0A0A0A)
-val SurfaceElevated = Color(0xFF141414)
-val SurfaceInput = Color(0xFF111111)
-val Border = Color(0xFF222222)
-val BorderHighlight = Color(0xFF333333)
-val TextPrimary = Color(0xFFFAFAFA)
-val TextSecondary = Color(0xFFA1A1AA)
-val TextMuted = Color(0xFF71717A)
+// Graphite Layered Monochrome Dark Palette
+val Background = Color(0xFF0A0A0C)
+val Surface = Color(0xFF131316)
+val SurfaceInput = Color(0xFF1A1A1F)
+val SurfaceElevated = Color(0xFF212128)
+val SurfaceActive = Color(0xFF2C2C35)
+val Border = Color(0xFF23232A)
+val BorderHighlight = Color(0xFF3E3E48)
+val TextPrimary = Color(0xFFF5F5F7)
+val TextSecondary = Color(0xFF9C9CA6)
+val TextMuted = Color(0xFF666671)
 
-// Uzum / Vercel Crisp Monochrome Light Palette
-val BackgroundLight = Color(0xFFFFFFFF)
+// Soft Alabaster Monochrome Light Palette
+val BackgroundLight = Color(0xFFF5F5F7)
 val SurfaceLight = Color(0xFFFFFFFF)
-val SurfaceElevatedLight = Color(0xFFF4F4F5)
-val SurfaceInputLight = Color(0xFFF4F4F5)
-val BorderLight = Color(0xFFE4E4E7)
-val TextPrimaryLight = Color(0xFF09090B)
-val TextSecondaryLight = Color(0xFF52525B)
-val TextMutedLight = Color(0xFFA1A1AA)
+val SurfaceInputLight = Color(0xFFEEEEF2)
+val SurfaceElevatedLight = Color(0xFFE7E7EC)
+val SurfaceActiveLight = Color(0xFFE0E0E7)
+val BorderLight = Color(0xFFE5E5EC)
+val BorderHighlightLight = Color(0xFFC2C2CE)
+val TextPrimaryLight = Color(0xFF0D0D10)
+val TextSecondaryLight = Color(0xFF5A5A65)
+val TextMutedLight = Color(0xFF93939E)
 
-// Strictly Monochrome Tokens (no rainbow accents)
-val MonoStrongDark = Color(0xFFFAFAFA)
-val MonoStrongLight = Color(0xFF09090B)
-val MonoSoft = Color(0xFFD4D4D8)
+// Strictly Monochrome Primary Accents (single primary CTA per screen)
+val MonoStrongDark = Color(0xFFFAFAFC)
+val MonoStrongLight = Color(0xFF111114)
+val MonoSoft = Color(0xFFD4D4DC)
 val MonoDim = Color(0xFF71717A)
 
-// Semantic tokens mapped cleanly to monochrome contrast levels
+// Semantic aliases kept strictly monochrome
 val AccentBlue = MonoStrongDark
 val AccentBlueBright = Color(0xFFE4E4E7)
 val Success = Color(0xFFE4E4E7)

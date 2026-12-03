@@ -17,9 +17,9 @@ private val DarkColorScheme = darkColorScheme(
     tertiary = MonoDim,
     background = Background,
     surface = Surface,
-    onPrimary = Color(0xFF000000),
-    onSecondary = Color(0xFF000000),
-    onTertiary = Color(0xFF000000),
+    onPrimary = Color(0xFF09090B),
+    onSecondary = Color(0xFF09090B),
+    onTertiary = Color(0xFF09090B),
     onBackground = TextPrimary,
     onSurface = TextPrimary,
     surfaceVariant = SurfaceElevated,
@@ -50,7 +50,6 @@ fun ClientifyTheme(
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {

@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
@@ -31,9 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clientify.ui.theme.Background
 import com.clientify.ui.theme.BackgroundLight
-import com.clientify.ui.theme.Border
-import com.clientify.ui.theme.BorderLight
 import com.clientify.ui.theme.Surface
+import com.clientify.ui.theme.SurfaceInput
+import com.clientify.ui.theme.SurfaceInputLight
 import com.clientify.ui.theme.SurfaceLight
 import com.clientify.ui.theme.TextMuted
 import com.clientify.ui.theme.TextMutedLight
@@ -45,7 +46,6 @@ fun MeshBackground(
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val base = if (isDark) Background else BackgroundLight
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -58,7 +58,7 @@ fun MeshBackground(
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 14.dp,
+    cornerRadius: Dp = 16.dp,
     contentPadding: Dp = 14.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
@@ -66,30 +66,36 @@ fun GlassCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && onClick != null) 0.985f else 1f,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f),
+        targetValue = if (isPressed && onClick != null) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 480f),
         label = "cardScale"
+    )
+    val pressAlpha by animateFloatAsState(
+        targetValue = if (isPressed && onClick != null) 0.88f else 1f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
+        label = "cardAlpha"
     )
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val surfaceColor = if (isDark) Surface else SurfaceLight
-    val borderColor = if (isDark) Border else BorderLight
+    val subtleBorder = if (isDark) Color.White.copy(alpha = 0.055f) else Color.Black.copy(alpha = 0.05f)
     val shape = RoundedCornerShape(cornerRadius)
 
     val cardModifier = modifier
         .scale(scale)
+        .alpha(pressAlpha)
         .clip(shape)
         .background(surfaceColor)
         .drawBehind {
             if (isDark) {
                 drawLine(
-                    color = Color.White.copy(alpha = 0.05f),
-                    start = Offset(20f, 1f),
-                    end = Offset(size.width - 20f, 1f),
+                    color = Color.White.copy(alpha = 0.045f),
+                    start = Offset(24f, 1f),
+                    end = Offset(size.width - 24f, 1f),
                     strokeWidth = 1f
                 )
             }
         }
-        .border(width = 1.dp, color = borderColor, shape = shape)
+        .border(width = 0.75.dp, color = subtleBorder, shape = shape)
 
     if (onClick != null) {
         Box(
@@ -111,6 +117,26 @@ fun GlassCard(
 }
 
 @Composable
+fun TonalInset(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 12.dp,
+    contentPadding: Dp = 12.dp,
+    content: @Composable () -> Unit
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val insetColor = if (isDark) SurfaceInput else SurfaceInputLight
+    val shape = RoundedCornerShape(cornerRadius)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(insetColor)
+            .padding(contentPadding)
+    ) {
+        content()
+    }
+}
+
+@Composable
 fun SectionKicker(
     text: String,
     modifier: Modifier = Modifier
@@ -119,12 +145,12 @@ fun SectionKicker(
     Text(
         text = text.uppercase(),
         style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 11.sp,
-            letterSpacing = 0.7.sp,
-            fontWeight = FontWeight.SemiBold
+            fontSize = 10.5.sp,
+            letterSpacing = 0.9.sp,
+            fontWeight = FontWeight.Medium
         ),
         color = if (isDark) TextMuted else TextMutedLight,
-        modifier = modifier.padding(horizontal = 2.dp)
+        modifier = modifier.padding(horizontal = 4.dp)
     )
 }
 
@@ -134,6 +160,6 @@ fun CardDivider(modifier: Modifier = Modifier) {
     HorizontalDivider(
         modifier = modifier,
         thickness = 0.75.dp,
-        color = if (isDark) Border else BorderLight
+        color = if (isDark) Color.White.copy(alpha = 0.055f) else Color.Black.copy(alpha = 0.055f)
     )
 }

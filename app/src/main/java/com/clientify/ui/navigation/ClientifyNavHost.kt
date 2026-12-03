@@ -10,13 +10,13 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -79,8 +79,8 @@ import com.clientify.ui.contacts.ContactsScreen
 import com.clientify.ui.history.HistoryScreen
 import com.clientify.ui.search.SearchScreen
 import com.clientify.ui.settings.SettingsScreen
-import com.clientify.ui.theme.Border
-import com.clientify.ui.theme.BorderLight
+import com.clientify.ui.theme.SurfaceActive
+import com.clientify.ui.theme.SurfaceElevatedLight
 import com.clientify.ui.theme.TextMuted
 import com.clientify.ui.theme.TextMutedLight
 import com.google.gson.Gson
@@ -116,11 +116,18 @@ fun ClientifyNavHost() {
     val isOnline by NetworkUtils.observeConnectivity(context).collectAsState(
         initial = NetworkUtils.isOnline(context)
     )
-
     var showBrandIntro by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        delay(440L)
+        delay(420L)
         showBrandIntro = false
+    }
+
+    val navigateTab: (Screen) -> Unit = { screen ->
+        navController.navigate(screen.route) {
+            popUpTo(navController.graph.startDestinationId) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
     }
 
     MeshBackground {
@@ -130,13 +137,7 @@ fun ClientifyNavHost() {
                 NativeBottomNavBar(
                     items = bottomNavItems,
                     currentRoute = currentRoute,
-                    onSelect = { screen ->
-                        navController.navigate(screen.route) {
-                            popUpTo(navController.graph.startDestinationId) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }
+                    onSelect = navigateTab
                 )
             }
         ) { innerPadding ->
@@ -148,10 +149,12 @@ fun ClientifyNavHost() {
             ) {
                 AnimatedVisibility(
                     visible = !isOnline,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(180))
                 ) {
-                    OfflineStatusBanner()
+                    OfflineStatusBanner(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 }
+
                 NavHost(
                     navController = navController,
                     startDestination = Screen.Search.route,
@@ -161,32 +164,30 @@ fun ClientifyNavHost() {
                         val to = routeIndex(targetState.destination.route)
                         val dir = if (to >= from) 1 else -1
                         slideInHorizontally(
-                            animationSpec = tween(280, easing = FastOutSlowInEasing),
+                            animationSpec = tween(250, easing = FastOutSlowInEasing),
                             initialOffsetX = { fullWidth -> dir * (fullWidth / 5) }
-                        ) + fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                            scaleIn(initialScale = 0.99f, animationSpec = tween(240, easing = FastOutSlowInEasing))
+                        ) + fadeIn(tween(210, easing = FastOutSlowInEasing))
                     },
                     exitTransition = {
                         val from = routeIndex(initialState.destination.route)
                         val to = routeIndex(targetState.destination.route)
                         val dir = if (to >= from) 1 else -1
                         slideOutHorizontally(
-                            animationSpec = tween(220, easing = FastOutSlowInEasing),
-                            targetOffsetX = { fullWidth -> -dir * (fullWidth / 7) }
-                        ) + fadeOut(tween(190, easing = FastOutSlowInEasing)) +
-                            scaleOut(targetScale = 0.99f, animationSpec = tween(190, easing = FastOutSlowInEasing))
+                            animationSpec = tween(210, easing = FastOutSlowInEasing),
+                            targetOffsetX = { fullWidth -> -dir * (fullWidth / 5) }
+                        ) + fadeOut(tween(170, easing = FastOutSlowInEasing))
                     },
                     popEnterTransition = {
                         slideInHorizontally(
-                            animationSpec = tween(260, easing = FastOutSlowInEasing),
-                            initialOffsetX = { fullWidth -> -fullWidth / 6 }
-                        ) + fadeIn(tween(220))
+                            animationSpec = tween(250, easing = FastOutSlowInEasing),
+                            initialOffsetX = { fullWidth -> -fullWidth / 5 }
+                        ) + fadeIn(tween(210))
                     },
                     popExitTransition = {
                         slideOutHorizontally(
-                            animationSpec = tween(200, easing = FastOutSlowInEasing),
-                            targetOffsetX = { fullWidth -> fullWidth / 6 }
-                        ) + fadeOut(tween(180))
+                            animationSpec = tween(210, easing = FastOutSlowInEasing),
+                            targetOffsetX = { fullWidth -> fullWidth / 5 }
+                        ) + fadeOut(tween(170))
                     }
                 ) {
                     composable(Screen.Search.route) {
@@ -208,18 +209,18 @@ fun ClientifyNavHost() {
                         HistoryScreen(
                             onRerunHistory = { entry: SearchHistoryEntry ->
                                 val json = Gson().toJson(entry)
-                                navController.navigate(Screen.Search.route) {
-                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
+                                navigateTab(Screen.Search)
                                 navController.getBackStackEntry(Screen.Search.route)
                                     .savedStateHandle["rerun_entry_json"] = json
                             }
                         )
                     }
                     composable(Screen.Contacts.route) { ContactsScreen() }
-                    composable(Screen.Broadcast.route) { BroadcastScreen() }
+                    composable(Screen.Broadcast.route) {
+                        BroadcastScreen(
+                            onOpenSettings = { navigateTab(Screen.Settings) }
+                        )
+                    }
                     composable(Screen.Settings.route) { SettingsScreen() }
                 }
             }
@@ -228,8 +229,8 @@ fun ClientifyNavHost() {
         AnimatedVisibility(
             visible = showBrandIntro,
             enter = fadeIn(tween(120)),
-            exit = fadeOut(tween(260, easing = FastOutSlowInEasing)) +
-                scaleOut(targetScale = 1.04f, animationSpec = tween(260, easing = FastOutSlowInEasing))
+            exit = fadeOut(tween(250, easing = FastOutSlowInEasing)) +
+                scaleOut(targetScale = 1.04f, animationSpec = tween(250, easing = FastOutSlowInEasing))
         ) {
             Box(
                 modifier = Modifier
@@ -242,14 +243,14 @@ fun ClientifyNavHost() {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     AnimatedClientifyLogo(
-                        size = 82.dp,
-                        cornerRadius = 22.dp,
+                        size = 78.dp,
+                        cornerRadius = 21.dp,
                         active = true
                     )
                     Text(
                         text = "Clientify",
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -265,10 +266,11 @@ private fun NativeBottomNavBar(
 ) {
     val haptic = LocalHapticFeedback.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val barBg = if (isDark) Color(0xFF050505) else Color(0xFFFFFFFF)
-    val topDivider = if (isDark) Border else BorderLight
+    val barBg = if (isDark) Color(0xFF0E0E11) else Color(0xFFFCFCFE)
+    val topDivider = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f)
+    val pillColor = if (isDark) SurfaceActive.copy(alpha = 0.65f) else SurfaceElevatedLight
     val selectedIdx = items.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
-    val activeColor = MaterialTheme.colorScheme.primary
+    val activeColor = MaterialTheme.colorScheme.onSurface
     val mutedColor = if (isDark) TextMuted else TextMutedLight
 
     Column(
@@ -281,27 +283,26 @@ private fun NativeBottomNavBar(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp)
-                .padding(horizontal = 4.dp)
+                .height(60.dp)
+                .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
             val tabWidth = maxWidth / items.size.coerceAtLeast(1)
-            val indicatorWidth = 22.dp
-            val indicatorOffset by animateDpAsState(
-                targetValue = tabWidth * selectedIdx + (tabWidth - indicatorWidth) / 2,
+            val pillWidth = (tabWidth - 6.dp).coerceAtLeast(36.dp)
+            val pillOffset by animateDpAsState(
+                targetValue = tabWidth * selectedIdx + (tabWidth - pillWidth) / 2,
                 animationSpec = spring(
-                    dampingRatio = 0.85f,
-                    stiffness = Spring.StiffnessMediumLow
+                    dampingRatio = 0.80f,
+                    stiffness = 430f
                 ),
-                label = "navIndicatorOffset"
+                label = "navPillOffset"
             )
-
             Box(
                 modifier = Modifier
-                    .offset(x = indicatorOffset, y = 0.dp)
-                    .width(indicatorWidth)
-                    .height(2.5.dp)
-                    .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
-                    .background(activeColor)
+                    .offset(x = pillOffset, y = 2.dp)
+                    .width(pillWidth)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(pillColor)
             )
 
             Row(
@@ -312,22 +313,28 @@ private fun NativeBottomNavBar(
                 items.forEach { screen ->
                     val selected = currentRoute == screen.route
                     val itemInteraction = remember { MutableInteractionSource() }
+                    val pressed by itemInteraction.collectIsPressedAsState()
                     val animColor by animateColorAsState(
                         targetValue = if (selected) activeColor else mutedColor,
                         animationSpec = tween(180),
                         label = "navColor"
                     )
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.06f else 1f,
-                        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
-                        label = "navIconScale"
+                    val itemScale by animateFloatAsState(
+                        targetValue = when {
+                            pressed -> 0.93f
+                            selected -> 1.03f
+                            else -> 1f
+                        },
+                        animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMedium),
+                        label = "navScale"
                     )
 
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .scale(itemScale)
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable(
                                 interactionSource = itemInteraction,
                                 indication = null
@@ -339,16 +346,13 @@ private fun NativeBottomNavBar(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier.padding(top = 4.dp)
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Icon(
                                 imageVector = screen.icon,
                                 contentDescription = screen.title,
                                 tint = animColor,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .scale(iconScale)
+                                modifier = Modifier.size(19.dp)
                             )
                             Text(
                                 text = screen.title,
