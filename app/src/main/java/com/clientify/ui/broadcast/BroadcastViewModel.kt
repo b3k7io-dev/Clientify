@@ -67,6 +67,7 @@ class BroadcastViewModel @Inject constructor(
     val campaignProgress: StateFlow<CampaignProgress> = _campaignProgress.asStateFlow()
 
     private var campaignJob: Job? = null
+
     @Volatile
     private var stopRequested = false
 
@@ -148,11 +149,47 @@ class BroadcastViewModel @Inject constructor(
     }
 
     fun resetFailedToQueued() {
+        if (campaignJob?.isActive == true) return
         viewModelScope.launch {
             val all = contactDao.getAllOnce()
+            var count = 0
             all.filter { it.status == "failed" || it.status == "skipped" }.forEach {
                 contactDao.updateStatus(it.id, "queued", null)
+                count++
             }
+            if (count > 0) {
+                _campaignProgress.value = _campaignProgress.value.copy(
+                    lastMessage = "Ошибки возвращены в очередь: $count"
+                )
+            }
+        }
+    }
+
+    fun resetAllToQueued() {
+        if (campaignJob?.isActive == true) return
+        viewModelScope.launch {
+            val all = contactDao.getAllOnce()
+            val tgTargets = all.filter {
+                it.contactType.equals("telegram", ignoreCase = true) &&
+                    TelegramLinkExtractor.normalizeUsername(it.contactValue) != null &&
+                    it.status != "queued"
+            }
+            tgTargets.forEach { contactDao.updateStatus(it.id, "queued", null) }
+            _campaignProgress.value = CampaignProgress(
+                lastMessage = if (tgTargets.isNotEmpty()) {
+                    "В очередь возвращено: ${tgTargets.size}"
+                } else {
+                    "Все контакты уже в очереди"
+                }
+            )
+        }
+    }
+
+    fun toggleContactQueueStatus(contact: Contact) {
+        if (campaignJob?.isActive == true) return
+        viewModelScope.launch {
+            val nextStatus = if (contact.status == "queued") "skipped" else "queued"
+            contactDao.updateStatus(contact.id, nextStatus, null)
         }
     }
 
@@ -168,48 +205,72 @@ class BroadcastViewModel @Inject constructor(
             )
             return
         }
-
         campaignJob = viewModelScope.launch {
-            val allTemplates = templateDao.getAllOnce()
-            val tpl = allTemplates.find { it.id == _selectedTemplateId.value } ?: allTemplates.firstOrNull()
-            if (tpl == null) {
-                _campaignProgress.value = _campaignProgress.value.copy(
-                    lastMessage = "Создайте хотя бы один шаблон на вкладке Контакты"
-                )
-                return@launch
-            }
+            runCampaignInternal()
+        }
+    }
 
-            val queue = contactDao.getAllOnce().filter {
-                it.status == "queued" &&
-                    it.contactType.equals("telegram", ignoreCase = true) &&
-                    TelegramLinkExtractor.normalizeUsername(it.contactValue) != null
-            }
-
-            if (queue.isEmpty()) {
-                _campaignProgress.value = _campaignProgress.value.copy(
-                    lastMessage = "В очереди нет личных Telegram-контактов со статусом «В очереди»"
-                )
-                return@launch
-            }
-
-            val minDelay = prefs.delayMinSec.first().coerceIn(5, 180)
-            val maxDelay = prefs.delayMaxSec.first().coerceIn(minDelay, 300)
-
-            stopRequested = false
-            var sent = 0
-            var failed = 0
-            var fatalErr: String? = null
-
-            _campaignProgress.value = CampaignProgress(
-                running = true,
-                total = queue.size,
-                processed = 0,
-                sentCount = 0,
-                failedCount = 0,
-                lastMessage = "Старт рассылки: ${queue.size} получателей"
+    fun requeueAllAndStart() {
+        if (campaignJob?.isActive == true) return
+        if (authState.value !is TdAuthState.Ready) {
+            _campaignProgress.value = _campaignProgress.value.copy(
+                lastMessage = "Сначала авторизуйтесь в Telegram"
             )
+            return
+        }
+        campaignJob = viewModelScope.launch {
+            val all = contactDao.getAllOnce()
+            all.filter {
+                it.contactType.equals("telegram", ignoreCase = true) &&
+                    TelegramLinkExtractor.normalizeUsername(it.contactValue) != null &&
+                    it.status != "queued"
+            }.forEach { contact ->
+                contactDao.updateStatus(contact.id, "queued", null)
+            }
+            runCampaignInternal()
+        }
+    }
 
-            try {
+    private suspend fun runCampaignInternal() {
+        val allTemplates = templateDao.getAllOnce()
+        val tpl = allTemplates.find { it.id == _selectedTemplateId.value } ?: allTemplates.firstOrNull()
+        if (tpl == null) {
+            _campaignProgress.value = _campaignProgress.value.copy(
+                lastMessage = "Создайте хотя бы один шаблон во вкладке Лиды"
+            )
+            campaignJob = null
+            return
+        }
+        val queue = contactDao.getAllOnce().filter {
+            it.status == "queued" &&
+                it.contactType.equals("telegram", ignoreCase = true) &&
+                TelegramLinkExtractor.normalizeUsername(it.contactValue) != null
+        }
+        if (queue.isEmpty()) {
+            _campaignProgress.value = _campaignProgress.value.copy(
+                lastMessage = "В очереди нет контактов со статусом «Очередь»"
+            )
+            campaignJob = null
+            return
+        }
+
+        val minDelay = prefs.delayMinSec.first().coerceIn(5, 180)
+        val maxDelay = prefs.delayMaxSec.first().coerceIn(minDelay, 300)
+        stopRequested = false
+        var sent = 0
+        var failed = 0
+        var fatalErr: String? = null
+
+        _campaignProgress.value = CampaignProgress(
+            running = true,
+            total = queue.size,
+            processed = 0,
+            sentCount = 0,
+            failedCount = 0,
+            lastMessage = "Старт рассылки: ${queue.size} получателей"
+        )
+
+        try {
             for ((index, contact) in queue.withIndex()) {
                 if (stopRequested) {
                     _campaignProgress.value = _campaignProgress.value.copy(
@@ -217,17 +278,14 @@ class BroadcastViewModel @Inject constructor(
                     )
                     break
                 }
-
                 val handle = TelegramLinkExtractor.formatHandle(contact.contactValue)
                 _campaignProgress.value = _campaignProgress.value.copy(
                     currentContact = handle,
                     lastMessage = "Отправка $handle (${index + 1}/${queue.size})..."
                 )
-
                 val renderedBody = renderTemplate(tpl.body, contact)
                 var result = tdLibManager.sendToPersonalUsername(contact.contactValue, renderedBody)
 
-                // Handle FloodWait with live countdown and single retry
                 if (result is TdSendResult.FloodWait) {
                     val waitSec = (result.seconds + 2).coerceIn(5, 300)
                     for (rem in waitSec downTo 1) {
@@ -345,10 +403,10 @@ class BroadcastViewModel @Inject constructor(
                     _campaignProgress.value = _campaignProgress.value.copy(delayRemainingSec = 0)
                 }
             }
-
-            } catch (t: Throwable) {
-                fatalErr = t.message ?: "Ошибка рассылки"
-            } finally {
+        } catch (t: Throwable) {
+            fatalErr = t.message ?: "Ошибка рассылки"
+        } finally {
+            campaignJob = null
             _campaignProgress.value = _campaignProgress.value.copy(
                 running = false,
                 stopRequested = false,
@@ -361,7 +419,6 @@ class BroadcastViewModel @Inject constructor(
                     else -> "Рассылка завершена · Отправлено: $sent, ошибок: $failed"
                 }
             )
-            }
         }
     }
 

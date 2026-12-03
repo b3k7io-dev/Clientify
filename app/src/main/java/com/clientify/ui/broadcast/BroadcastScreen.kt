@@ -1,9 +1,15 @@
 package com.clientify.ui.broadcast
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +36,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -48,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -75,8 +83,6 @@ import com.clientify.ui.theme.MonoCaptionStyle
 import com.clientify.ui.theme.MonoFont
 import com.clientify.ui.theme.SurfaceActive
 import com.clientify.ui.theme.SurfaceActiveLight
-import com.clientify.ui.theme.SurfaceElevated
-import com.clientify.ui.theme.SurfaceElevatedLight
 import com.clientify.ui.theme.SurfaceInput
 import com.clientify.ui.theme.SurfaceInputLight
 import com.clientify.ui.theme.TextMuted
@@ -118,6 +124,7 @@ fun BroadcastScreen(
     }
     val queuedContacts = remember(tgContacts) { tgContacts.filter { it.status == "queued" } }
     val failedCount = remember(tgContacts) { tgContacts.count { it.status == "failed" || it.status == "skipped" } }
+    val doneCount = remember(tgContacts) { tgContacts.count { it.status != "queued" } }
     val activeTemplate = remember(templates, selectedTemplateId) {
         templates.find { it.id == selectedTemplateId } ?: templates.firstOrNull()
     }
@@ -136,7 +143,7 @@ fun BroadcastScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 24.dp)
         ) {
-            // Compact Telegram Connection Status Card (API setup kept cleanly in Опции)
+            // Compact Telegram Connection Status Card
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SectionKicker("Статус Telegram")
@@ -176,11 +183,18 @@ fun BroadcastScreen(
                                     style = MonoCaptionStyle,
                                     color = secColor
                                 )
-                                if (failedCount > 0 && !progress.running) {
-                                    TextButton(onClick = { viewModel.resetFailedToQueued() }) {
-                                        Icon(Icons.Default.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(15.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Повтор ($failedCount)", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                                if (doneCount > 0 && !progress.running) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        if (failedCount > 0) {
+                                            TextButton(onClick = { viewModel.resetFailedToQueued() }) {
+                                                Text("Ошибки ($failedCount)", color = secColor, fontWeight = FontWeight.Medium)
+                                            }
+                                        }
+                                        TextButton(onClick = { viewModel.resetAllToQueued() }) {
+                                            Icon(Icons.Default.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("В очередь", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                                        }
                                     }
                                 }
                             }
@@ -266,25 +280,47 @@ fun BroadcastScreen(
                                 )
                             }
 
-                            if (progress.running) {
-                                SecondaryButton(
-                                    text = "Остановить",
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        viewModel.stopCampaign()
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            } else {
-                                LiquidGradientButton(
-                                    text = "Запустить (${queuedContacts.size})",
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        viewModel.startCampaign()
-                                    },
-                                    enabled = authState is TdAuthState.Ready && queuedContacts.isNotEmpty() && templates.isNotEmpty(),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                            when {
+                                progress.running -> {
+                                    SecondaryButton(
+                                        text = "Остановить",
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            viewModel.stopCampaign()
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                queuedContacts.isNotEmpty() -> {
+                                    LiquidGradientButton(
+                                        text = "Запустить (${queuedContacts.size})",
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            viewModel.startCampaign()
+                                        },
+                                        enabled = authState is TdAuthState.Ready && templates.isNotEmpty(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                tgContacts.isNotEmpty() -> {
+                                    LiquidGradientButton(
+                                        text = "Повторить рассылку (${tgContacts.size})",
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            viewModel.requeueAllAndStart()
+                                        },
+                                        enabled = authState is TdAuthState.Ready && templates.isNotEmpty(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                else -> {
+                                    LiquidGradientButton(
+                                        text = "Запустить (0)",
+                                        onClick = {},
+                                        enabled = false,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
                             }
                         }
                     }
@@ -332,7 +368,35 @@ fun BroadcastScreen(
                                         color = secColor
                                     )
                                 }
-                                StatusLabel(contact.status)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (contact.status != "queued" && !progress.running) {
+                                        IconButton(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                viewModel.toggleContactQueueStatus(contact)
+                                            },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Replay,
+                                                contentDescription = "В очередь",
+                                                tint = secColor,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    StatusLabel(
+                                        status = contact.status,
+                                        enabled = !progress.running,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.toggleContactQueueStatus(contact)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -646,9 +710,14 @@ private fun TelegramConnectionCard(
 }
 
 @Composable
-private fun StatusLabel(status: String) {
+private fun StatusLabel(
+    status: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val secColor = if (isDark) TextSecondary else TextSecondaryLight
+    val isQueued = status == "queued"
     val isSent = status == "sent"
     val label = when (status) {
         "sent" -> "Готово"
@@ -656,23 +725,42 @@ private fun StatusLabel(status: String) {
         "skipped" -> "Пропуск"
         else -> "Очередь"
     }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = 500f),
+        label = "statusLabelScale"
+    )
+    val bg by animateColorAsState(
+        targetValue = when {
+            isSent -> if (isDark) SurfaceActive else SurfaceActiveLight
+            isQueued -> if (isDark) SurfaceActive.copy(alpha = 0.75f) else SurfaceActiveLight
+            isDark -> SurfaceInput
+            else -> SurfaceInputLight
+        },
+        animationSpec = tween(180),
+        label = "statusLabelBg"
+    )
+
     Box(
         modifier = Modifier
+            .scale(scale)
             .clip(RoundedCornerShape(8.dp))
-            .background(
-                if (isSent) {
-                    if (isDark) SurfaceActive else SurfaceActiveLight
-                } else {
-                    if (isDark) SurfaceInput else SurfaceInputLight
-                }
+            .background(bg)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick
             )
             .padding(horizontal = 9.dp, vertical = 5.dp)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (isSent) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (isSent) MaterialTheme.colorScheme.onSurface else secColor
+            fontWeight = if (isSent || isQueued) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (isSent || isQueued) MaterialTheme.colorScheme.onSurface else secColor
         )
     }
 }

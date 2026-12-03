@@ -227,6 +227,55 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    fun queueAllResultsForBroadcast() {
+        val channels = _uiState.value.results
+        if (channels.isEmpty()) return
+        viewModelScope.launch {
+            val allExisting = contactDao.getAllOnce()
+            val byUsername = HashMap<String, Contact>()
+            for (c in allExisting) {
+                val u = TelegramLinkExtractor.normalizeUsername(c.contactValue)?.lowercase()
+                if (u != null && u !in byUsername) byUsername[u] = c
+            }
+            val seen = HashSet<String>()
+            val toInsert = mutableListOf<Contact>()
+            var requeued = 0
+            for (ch in channels) {
+                for (link in ch.extractedLinks) {
+                    val username = TelegramLinkExtractor.normalizeUsername(link) ?: continue
+                    val key = username.lowercase()
+                    if (!seen.add(key)) continue
+                    val existing = byUsername[key]
+                    if (existing == null) {
+                        toInsert.add(
+                            Contact(
+                                channelTitle = ch.title,
+                                contactValue = "@$username",
+                                contactType = "telegram",
+                                status = "queued",
+                                notes = "${ch.linkSource} · ${ch.subscriberCount} подп."
+                            )
+                        )
+                    } else if (existing.status != "queued") {
+                        contactDao.updateStatus(existing.id, "queued", null)
+                        requeued++
+                    }
+                }
+            }
+            if (toInsert.isNotEmpty()) {
+                contactDao.insertAll(toInsert)
+            }
+            val msg = when {
+                toInsert.isNotEmpty() && requeued > 0 -> "В очередь: +${toInsert.size} новых, $requeued повторно"
+                toInsert.isNotEmpty() -> "Добавлено в очередь рассылки: ${toInsert.size}"
+                requeued > 0 -> "Возвращено в очередь рассылки: $requeued"
+                seen.isNotEmpty() -> "Все ${seen.size} контактов уже в очереди"
+                else -> "В результатах нет личных Telegram-ссылок"
+            }
+            _uiState.value = _uiState.value.copy(harvestMessage = msg)
+        }
+    }
+
     fun harvestAllContacts() {
         val channels = _uiState.value.results
         if (channels.isEmpty()) return

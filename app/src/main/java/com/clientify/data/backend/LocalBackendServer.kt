@@ -94,7 +94,7 @@ class LocalBackendServer @Inject constructor(
 
     private fun handleConnection(socket: Socket) {
         socket.use { sock ->
-            sock.soTimeout = 85_000
+            sock.soTimeout = 125_000
             val input = BufferedInputStream(sock.getInputStream())
             val rawHeaderBytes = readUntilHeaderEnd(input) ?: return
             val headerText = rawHeaderBytes.toString(Charsets.UTF_8)
@@ -223,12 +223,82 @@ class LocalBackendServer @Inject constructor(
         }
 
         val targetCount = filters.count.coerceIn(1, 50)
-        val seenChannelIds = linkedSetOf<String>()
-        var nextToken: String? = null
-        var pages = 0
+        val hasStrictFilter = filters.requireChannelLink || filters.requireRecentLink ||
+            filters.minSubs > 0 || filters.maxSubs != null
+        val matchedChannels = mutableListOf<YouTubeChannel>()
+        val checkedChannelIds = linkedSetOf<String>()
+        val searchDeadlineMs = System.currentTimeMillis() + 95_000L
 
-        while (seenChannelIds.size < targetCount * 2 && pages < 3) {
-            pages++
+        fun matchesQuickPreFilter(chObj: JSONObject): Boolean {
+            val stats = chObj.optJSONObject("statistics")
+            val hiddenSubs = stats?.optBoolean("hiddenSubscriberCount", false) ?: false
+            val subs = if (hiddenSubs) 0L else stats?.optString("subscriberCount")?.toLongOrNull() ?: 0L
+            if (filters.minSubs > 0 && subs < filters.minSubs) return false
+            if (filters.maxSubs != null && subs > filters.maxSubs) return false
+            if (filters.requireChannelLink) {
+                val desc = chObj.optJSONObject("snippet")?.optString("description").orEmpty()
+                if (TelegramLinkExtractor.extractPersonalLinks(desc).isEmpty()) return false
+            }
+            return true
+        }
+
+        fun processCandidates(candidateIds: List<String>): String? {
+            val fresh = candidateIds.filter { it.isNotBlank() && checkedChannelIds.add(it) }
+            if (fresh.isEmpty()) return null
+            for (batch in fresh.chunked(50)) {
+                if (matchedChannels.size >= targetCount || System.currentTimeMillis() >= searchDeadlineMs) break
+                val detailsRes = callGoogleYouTube(
+                    endpoint = "channels",
+                    params = mapOf(
+                        "part" to "snippet,statistics,contentDetails",
+                        "id" to batch.joinToString(",")
+                    ),
+                    apiKey = apiKey
+                )
+                val detailsJson = detailsRes.getOrElse { err ->
+                    return err.message ?: "Ошибка получения каналов"
+                }
+                val chItems = detailsJson.optJSONArray("items") ?: JSONArray()
+                val preFiltered = (0 until chItems.length())
+                    .mapNotNull { chItems.optJSONObject(it) }
+                    .filter { matchesQuickPreFilter(it) }
+                if (preFiltered.isEmpty()) continue
+                val toEnrich = if (!hasStrictFilter) {
+                    preFiltered.take((targetCount - matchedChannels.size).coerceAtLeast(1))
+                } else {
+                    preFiltered
+                }
+                val enrichPool = Executors.newFixedThreadPool(minOf(6, maxOf(1, toEnrich.size)))
+                val enriched = try {
+                    val futures = toEnrich.map { chObj ->
+                        enrichPool.submit(Callable { enrichChannel(chObj, apiKey) })
+                    }
+                    futures.mapNotNull { f -> runCatching { f.get(15, TimeUnit.SECONDS) }.getOrNull() }
+                } finally {
+                    enrichPool.shutdownNow()
+                }
+                for (channel in enriched) {
+                    if (filters.minSubs > 0 && channel.subscriberCount < filters.minSubs) continue
+                    if (filters.maxSubs != null && channel.subscriberCount > filters.maxSubs) continue
+                    if (filters.requireChannelLink && !channel.linkInChannelDescription) continue
+                    if (filters.requireRecentLink && !channel.linkInRecentVideos) continue
+                    if (matchedChannels.none { it.channelId == channel.channelId }) {
+                        matchedChannels.add(channel)
+                        if (matchedChannels.size >= targetCount) break
+                    }
+                }
+            }
+            return null
+        }
+
+        var nextToken: String? = null
+        var videoPages = 0
+        val maxVideoPages = if (hasStrictFilter) 8 else 2
+        while (matchedChannels.size < targetCount &&
+            videoPages < maxVideoPages &&
+            System.currentTimeMillis() < searchDeadlineMs
+        ) {
+            videoPages++
             val params = linkedMapOf(
                 "part" to "snippet",
                 "type" to "video",
@@ -241,7 +311,7 @@ class LocalBackendServer @Inject constructor(
             if (!nextToken.isNullOrBlank()) params["pageToken"] = nextToken
 
             var searchRes = callGoogleYouTube("search", params, apiKey)
-            if (searchRes.isFailure) {
+            if (searchRes.isFailure && videoPages == 1) {
                 val errMsg = searchRes.exceptionOrNull()?.message.orEmpty()
                 if (!errMsg.contains("ключ", ignoreCase = true) &&
                     !errMsg.contains("квота", ignoreCase = true) &&
@@ -259,93 +329,68 @@ class LocalBackendServer @Inject constructor(
                     searchRes = callGoogleYouTube("search", fallbackParams, apiKey)
                 }
             }
-
             val json = searchRes.getOrElse { err ->
+                if (matchedChannels.isNotEmpty()) break
                 return 502 to JSONObject().put("ok", false).put("error", err.message ?: "Ошибка поиска YouTube API").toString()
             }
-
             val items = json.optJSONArray("items") ?: JSONArray()
             val videoIds = mutableListOf<String>()
             for (i in 0 until items.length()) {
                 val vid = items.optJSONObject(i)?.optJSONObject("id")?.optString("videoId").orEmpty()
                 if (vid.isNotBlank()) videoIds.add(vid)
             }
-
             val shortIds = fetchShortVideoIds(videoIds.distinct(), apiKey)
+            val pageChannelIds = mutableListOf<String>()
             for (i in 0 until items.length()) {
                 val item = items.optJSONObject(i) ?: continue
                 val vid = item.optJSONObject("id")?.optString("videoId").orEmpty()
                 if (vid.isNotBlank() && vid in shortIds) continue
                 val cid = item.optJSONObject("snippet")?.optString("channelId").orEmpty()
                     .ifBlank { item.optJSONObject("id")?.optString("channelId").orEmpty() }
-                if (cid.isNotBlank()) {
-                    seenChannelIds.add(cid)
-                }
+                if (cid.isNotBlank()) pageChannelIds.add(cid)
             }
-
+            val procErr = processCandidates(pageChannelIds)
+            if (procErr != null && matchedChannels.isEmpty()) {
+                return 502 to JSONObject().put("ok", false).put("error", procErr).toString()
+            }
             nextToken = json.optString("nextPageToken").takeIf { it.isNotBlank() }
             if (nextToken == null) break
         }
 
-        if (seenChannelIds.isEmpty()) {
+        // Phase 2: Supplement via direct channel search when strict filters still need more matches
+        var chNextToken: String? = null
+        var chPages = 0
+        val maxChannelPages = if (hasStrictFilter) 5 else 1
+        while (matchedChannels.size < targetCount &&
+            chPages < maxChannelPages &&
+            System.currentTimeMillis() < searchDeadlineMs
+        ) {
+            chPages++
             val chParams = linkedMapOf(
                 "part" to "snippet",
                 "type" to "channel",
                 "order" to "relevance",
                 "q" to filters.query,
-                "maxResults" to targetCount.toString()
+                "maxResults" to "50"
             )
             if (!lang.isNullOrBlank()) chParams["relevanceLanguage"] = lang
-            val fallbackRes = callGoogleYouTube("search", chParams, apiKey)
-            fallbackRes.onSuccess { fj ->
-                val fItems = fj.optJSONArray("items") ?: JSONArray()
-                for (i in 0 until fItems.length()) {
-                    val item = fItems.optJSONObject(i) ?: continue
-                    val cid = item.optJSONObject("id")?.optString("channelId").orEmpty()
-                        .ifBlank { item.optJSONObject("snippet")?.optString("channelId").orEmpty() }
-                    if (cid.isNotBlank()) seenChannelIds.add(cid)
-                }
+            if (!chNextToken.isNullOrBlank()) chParams["pageToken"] = chNextToken
+            val chSearchRes = callGoogleYouTube("search", chParams, apiKey)
+            val fj = chSearchRes.getOrNull() ?: break
+            val fItems = fj.optJSONArray("items") ?: JSONArray()
+            val pageChannelIds = mutableListOf<String>()
+            for (i in 0 until fItems.length()) {
+                val item = fItems.optJSONObject(i) ?: continue
+                val cid = item.optJSONObject("id")?.optString("channelId").orEmpty()
+                    .ifBlank { item.optJSONObject("snippet")?.optString("channelId").orEmpty() }
+                if (cid.isNotBlank()) pageChannelIds.add(cid)
             }
+            processCandidates(pageChannelIds)
+            chNextToken = fj.optString("nextPageToken").takeIf { it.isNotBlank() }
+            if (chNextToken == null) break
         }
 
-        val cappedIds = seenChannelIds.take(50)
-        if (cappedIds.isEmpty()) {
-            val emptyOut = JSONObject().put("ok", true).put("channels", JSONArray()).toString()
-            return 200 to emptyOut
-        }
-
-        val detailsJson = callGoogleYouTube(
-            endpoint = "channels",
-            params = mapOf(
-                "part" to "snippet,statistics,contentDetails",
-                "id" to cappedIds.joinToString(",")
-            ),
-            apiKey = apiKey
-        ).getOrElse { err ->
-            return 502 to JSONObject().put("ok", false).put("error", err.message ?: "Ошибка получения каналов").toString()
-        }
-
-        val chItems = detailsJson.optJSONArray("items") ?: JSONArray()
-        val rawItems = (0 until chItems.length()).mapNotNull { chItems.optJSONObject(it) }.take(targetCount * 2)
-
-        val enrichPool = Executors.newFixedThreadPool(minOf(6, maxOf(1, rawItems.size)))
-        val enriched = try {
-            val futures = rawItems.map { chObj ->
-                enrichPool.submit(Callable { enrichChannel(chObj, apiKey) })
-            }
-            futures.map { it.get(15, TimeUnit.SECONDS) }
-        } finally {
-            enrichPool.shutdownNow()
-        }
-
-        val filtered = enriched.filter { channel ->
-            if (filters.minSubs > 0 && channel.subscriberCount < filters.minSubs) return@filter false
-            if (filters.maxSubs != null && channel.subscriberCount > filters.maxSubs) return@filter false
-            if (filters.requireChannelLink && !channel.linkInChannelDescription) return@filter false
-            if (filters.requireRecentLink && !channel.linkInRecentVideos) return@filter false
-            true
-        }.take(targetCount)
-
+        val filtered = matchedChannels.take(targetCount)
         val payload = JSONObject()
             .put("ok", true)
             .put("channels", JSONArray(gson.toJson(filtered)))

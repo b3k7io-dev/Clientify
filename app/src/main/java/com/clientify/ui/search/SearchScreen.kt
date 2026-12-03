@@ -89,6 +89,7 @@ import com.clientify.ui.components.GlassCard
 import com.clientify.ui.components.HeaderMetaPill
 import com.clientify.ui.components.KpiBentoBar
 import com.clientify.ui.components.LiquidGradientButton
+import com.clientify.ui.components.SecondaryButton
 import com.clientify.ui.components.SearchResultSkeleton
 import com.clientify.ui.components.SegmentedControl
 import com.clientify.ui.components.StaggeredItem
@@ -400,6 +401,30 @@ fun SearchScreen(
                         Triple("Квота", quotaText, secColor)
                     )
                 )
+            }
+
+            if (!state.loading && state.results.isNotEmpty()) {
+                val uniqueHandles = state.results
+                    .flatMap { it.extractedLinks }
+                    .mapNotNull { TelegramLinkExtractor.normalizeUsername(it)?.lowercase() }
+                    .distinct()
+                if (uniqueHandles.isNotEmpty()) {
+                    val newCount = uniqueHandles.count { it !in savedUsernames }
+                    item {
+                        SecondaryButton(
+                            text = if (newCount > 0) {
+                                "В очередь рассылки (+$newCount)"
+                            } else {
+                                "Добавить все в очередь (${uniqueHandles.size})"
+                            },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.queueAllResultsForBroadcast()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
 
             if (state.isFromCache && state.results.isNotEmpty()) {
