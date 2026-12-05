@@ -50,6 +50,7 @@ import com.clientify.ui.components.CardDivider
 import com.clientify.ui.components.GlassCard
 import com.clientify.ui.components.HeaderMetaPill
 import com.clientify.ui.components.LiquidGradientButton
+import com.clientify.ui.components.SecondaryButton
 import com.clientify.ui.components.SectionKicker
 import com.clientify.ui.components.SegmentedControl
 import com.clientify.ui.components.TonalInset
