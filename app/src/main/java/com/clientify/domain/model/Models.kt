@@ -77,13 +77,6 @@ data class SearchFilters(
     val requireRecentLink: Boolean = false
 )
 
-data class QuotaInfo(
-    val dailyLimit: Int,
-    val usedToday: Int,
-    val remainingDaily: Int,
-    val ptDate: String
-)
-
 data class CachedSearchBundle(
     val query: String,
     val cachedAt: Long,

@@ -24,9 +24,6 @@ class PreferencesManager(private val context: Context) {
 
     companion object {
         val YOUTUBE_API_KEY = stringPreferencesKey("youtube_api_key")
-        val DAILY_LIMIT = intPreferencesKey("daily_limit")
-        val USED_TODAY = intPreferencesKey("used_today")
-        val PT_DATE = stringPreferencesKey("pt_date")
         val THEME_MODE = stringPreferencesKey("theme_mode")
 
         // Encrypted Telegram MTProto config & session metadata
@@ -47,9 +44,6 @@ class PreferencesManager(private val context: Context) {
     }
 
     val youtubeApiKey: Flow<String> = context.dataStore.data.map { it[YOUTUBE_API_KEY] ?: "" }
-    val dailyLimit: Flow<Int> = context.dataStore.data.map { it[DAILY_LIMIT] ?: 15 }
-    val usedToday: Flow<Int> = context.dataStore.data.map { it[USED_TODAY] ?: 0 }
-    val ptDate: Flow<String> = context.dataStore.data.map { it[PT_DATE] ?: "" }
     val themeMode: Flow<String> = context.dataStore.data.map { it[THEME_MODE] ?: "dark" }
 
     val telegramApiId: Flow<Int> = context.dataStore.data.map { it[TELEGRAM_API_ID] ?: 0 }
@@ -76,22 +70,6 @@ class PreferencesManager(private val context: Context) {
     suspend fun setYoutubeApiKey(key: String) {
         val clean = key.filter { !it.isWhitespace() && it != '"' && it != '\'' && it != '\u200B' && it != '\u200C' && it != '\u200D' && it != '\uFEFF' }
         context.dataStore.edit { it[YOUTUBE_API_KEY] = clean }
-    }
-
-    suspend fun setDailyLimit(limit: Int) {
-        context.dataStore.edit { it[DAILY_LIMIT] = limit.coerceIn(1, 500) }
-    }
-
-    suspend fun setUsedToday(count: Int) {
-        context.dataStore.edit { it[USED_TODAY] = count.coerceAtLeast(0) }
-    }
-
-    suspend fun setPtDate(date: String) {
-        context.dataStore.edit { it[PT_DATE] = date }
-    }
-
-    suspend fun resetQuotaToday() {
-        context.dataStore.edit { it[USED_TODAY] = 0 }
     }
 
     suspend fun setThemeMode(mode: String) {
@@ -123,17 +101,19 @@ class PreferencesManager(private val context: Context) {
 
     suspend fun getOrCreateTdlibDbKey(): ByteArray {
         val existingEnc = context.dataStore.data.first()[TDLIB_DB_KEY_ENC] ?: ""
-        val existingB64 = CryptoUtils.decrypt(existingEnc)
-        if (existingB64.isNotBlank()) {
-            return try {
-                Base64.decode(existingB64, Base64.NO_WRAP)
-            } catch (_: Exception) {
-                ByteArray(32)
+        if (existingEnc.isNotBlank()) {
+            val existingB64 = CryptoUtils.decryptOrNull(existingEnc)
+                ?: throw IllegalStateException("Не удалось расшифровать ключ базы TDLib в Android Keystore")
+            if (existingB64.isNotBlank()) {
+                return Base64.decode(existingB64, Base64.NO_WRAP)
             }
         }
         val keyBytes = CryptoUtils.generateRandomKeyBytes(32)
         val b64 = Base64.encodeToString(keyBytes, Base64.NO_WRAP)
         val enc = CryptoUtils.encrypt(b64)
+        if (enc.isBlank()) {
+            throw IllegalStateException("Android Keystore не смог зашифровать ключ базы TDLib")
+        }
         context.dataStore.edit { it[TDLIB_DB_KEY_ENC] = enc }
         return keyBytes
     }

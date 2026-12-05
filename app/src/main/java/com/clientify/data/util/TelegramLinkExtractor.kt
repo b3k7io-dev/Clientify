@@ -7,10 +7,15 @@ object TelegramLinkExtractor {
         "durov", "telegram", "tginfo", "contest", "jobs", "press"
     )
 
-    private val NON_PERSONAL_SUFFIXES = listOf("bot", "_bot", "news", "channel", "official_channel")
+    private val NON_PERSONAL_SUFFIXES = listOf("bot", "_bot")
 
     private val TG_URL_REGEX = Regex(
         """(?:https?://)?(?:t\.me|telegram\.me|telegram\.dog)/([A-Za-z][A-Za-z0-9_]{3,30})(?![A-Za-z0-9_/])""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val TG_RESOLVE_REGEX = Regex(
+        """tg://resolve\?domain=([A-Za-z][A-Za-z0-9_]{3,30})(?![A-Za-z0-9_])""",
         RegexOption.IGNORE_CASE
     )
 
@@ -19,7 +24,11 @@ object TelegramLinkExtractor {
     )
 
     fun isPersonalUsername(raw: String): Boolean {
-        val clean = raw.trim().removePrefix("@").substringBefore("?").substringBefore("/")
+        val clean = raw.trim()
+            .removePrefix("@")
+            .substringBefore("?")
+            .substringBefore("/")
+            .trimEnd('.', ',', ';', ':', '!', '?', ')')
         if (clean.length < 4 || clean.length > 32) return false
         if (clean.contains("+")) return false
         val lower = clean.lowercase()
@@ -41,6 +50,13 @@ object TelegramLinkExtractor {
             }
         }
 
+        TG_RESOLVE_REGEX.findAll(text).forEach { match ->
+            val handle = match.groupValues[1]
+            if (isPersonalUsername(handle)) {
+                seen.add("https://t.me/$handle")
+            }
+        }
+
         AT_MENTION_REGEX.findAll(text).forEach { match ->
             val handle = match.groupValues[1]
             if (isPersonalUsername(handle)) {
@@ -52,10 +68,15 @@ object TelegramLinkExtractor {
     }
 
     fun normalizeUsername(contactValue: String): String? {
-        val trimmed = contactValue.trim()
+        val trimmed = contactValue.trim().trimEnd('.', ',', ';', ':', '!', '?', ')')
         if (trimmed.isEmpty()) return null
         if (trimmed.startsWith("@")) {
-            val u = trimmed.removePrefix("@").trim()
+            val u = trimmed.removePrefix("@").trim().trimEnd('.', ',', ';', ':', '!', '?', ')')
+            return if (isPersonalUsername(u)) u else null
+        }
+        val resolveMatch = TG_RESOLVE_REGEX.find(trimmed)
+        if (resolveMatch != null) {
+            val u = resolveMatch.groupValues[1]
             return if (isPersonalUsername(u)) u else null
         }
         val urlMatch = TG_URL_REGEX.find(trimmed)

@@ -19,8 +19,8 @@ data class ContactsBackupPayload(
 object BackupManager {
     private val gson: Gson = GsonBuilder().setPrettyPrinting().create()
 
-    fun writeContactsCsv(context: Context, uri: Uri, contacts: List<Contact>) {
-        context.contentResolver.openOutputStream(uri)?.use { stream ->
+    fun writeContactsCsv(context: Context, uri: Uri, contacts: List<Contact>): Boolean {
+        return context.contentResolver.openOutputStream(uri)?.use { stream ->
             val sb = StringBuilder()
             sb.append("channel_title,contact_value,contact_type,status,notes,created_at\n")
             contacts.forEach { c ->
@@ -32,7 +32,9 @@ object BackupManager {
                 sb.append(c.createdAt).append("\n")
             }
             stream.write(sb.toString().toByteArray(Charsets.UTF_8))
-        }
+            stream.flush()
+            true
+        } ?: false
     }
 
     fun writeContactsJson(
@@ -40,20 +42,24 @@ object BackupManager {
         uri: Uri,
         contacts: List<Contact>,
         templates: List<MessageTemplate>
-    ) {
+    ): Boolean {
         val payload = ContactsBackupPayload(
             contacts = contacts,
             templates = templates
         )
-        context.contentResolver.openOutputStream(uri)?.use { stream ->
+        return context.contentResolver.openOutputStream(uri)?.use { stream ->
             stream.write(gson.toJson(payload).toByteArray(Charsets.UTF_8))
-        }
+            stream.flush()
+            true
+        } ?: false
     }
 
-    fun writeHistoryJson(context: Context, uri: Uri, history: List<SearchHistoryEntry>) {
-        context.contentResolver.openOutputStream(uri)?.use { stream ->
+    fun writeHistoryJson(context: Context, uri: Uri, history: List<SearchHistoryEntry>): Boolean {
+        return context.contentResolver.openOutputStream(uri)?.use { stream ->
             stream.write(gson.toJson(history).toByteArray(Charsets.UTF_8))
-        }
+            stream.flush()
+            true
+        } ?: false
     }
 
     fun importContactsBackup(context: Context, uri: Uri): Pair<List<Contact>, List<MessageTemplate>> {

@@ -43,10 +43,16 @@ class HistoryViewModel @Inject constructor(
 
     fun exportHistoryJson(context: Context, uri: Uri) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                BackupManager.writeHistoryJson(context, uri, history.value)
+            val ok = runCatching {
+                withContext(Dispatchers.IO) {
+                    BackupManager.writeHistoryJson(context, uri, history.value)
+                }
+            }.getOrDefault(false)
+            _exportMessage.value = if (ok) {
+                "Экспортировано ${history.value.size} записей истории"
+            } else {
+                "Не удалось экспортировать историю"
             }
-            _exportMessage.value = "Экспортировано ${history.value.size} записей истории"
         }
     }
 }

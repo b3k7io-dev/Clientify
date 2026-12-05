@@ -86,7 +86,6 @@ import com.clientify.ui.components.CardDivider
 import com.clientify.ui.components.EmptyIllustrationType
 import com.clientify.ui.components.EmptyStateCard
 import com.clientify.ui.components.GlassCard
-import com.clientify.ui.components.HeaderMetaPill
 import com.clientify.ui.components.KpiBentoBar
 import com.clientify.ui.components.LiquidGradientButton
 import com.clientify.ui.components.SecondaryButton
@@ -150,13 +149,10 @@ fun SearchScreen(
     val pullRefreshState = rememberPullToRefreshState()
     LaunchedEffect(pullRefreshState.isRefreshing) {
         if (pullRefreshState.isRefreshing) {
-            viewModel.refreshQuota()
             if (isOnline && state.query.trim().length >= 2) viewModel.search()
             pullRefreshState.endRefresh()
         }
     }
-
-    val quotaText = state.quota?.let { (limit, used, _) -> "$used/$limit" } ?: "0/15"
 
     Box(
         modifier = Modifier
@@ -398,7 +394,7 @@ fun SearchScreen(
                     items = listOf(
                         Triple("Каналы", "${state.results.size}", MaterialTheme.colorScheme.onSurface),
                         Triple("Telegram", "$withTg", MaterialTheme.colorScheme.onSurface),
-                        Triple("Квота", quotaText, secColor)
+                        Triple("В базе", "${savedUsernames.size}", secColor)
                     )
                 )
             }
@@ -612,11 +608,21 @@ fun SearchScreen(
                 }
             } else if (!state.loading && state.error == null) {
                 item {
-                    EmptyStateCard(
-                        type = EmptyIllustrationType.SEARCH,
-                        title = "Поиск каналов",
-                        subtitle = "Введите тему для подбора лидов"
-                    )
+                    if (state.hasSearched) {
+                        EmptyStateCard(
+                            type = EmptyIllustrationType.SEARCH,
+                            title = "Ничего не найдено",
+                            subtitle = "Попробуйте ослабить фильтры или изменить запрос",
+                            actionLabel = "Сбросить фильтры",
+                            onAction = { viewModel.resetFiltersAndRetry() }
+                        )
+                    } else {
+                        EmptyStateCard(
+                            type = EmptyIllustrationType.SEARCH,
+                            title = "Поиск каналов",
+                            subtitle = "Введите тему для подбора лидов"
+                        )
+                    }
                 }
             }
         }
@@ -626,10 +632,7 @@ fun SearchScreen(
             scrolled = isScrolled,
             logoActive = state.loading,
             logoShimmer = true,
-            modifier = Modifier.align(Alignment.TopCenter),
-            trailingContent = {
-                HeaderMetaPill(text = quotaText)
-            }
+            modifier = Modifier.align(Alignment.TopCenter)
         )
 
         PullToRefreshContainer(

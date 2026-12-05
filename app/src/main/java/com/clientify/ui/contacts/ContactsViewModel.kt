@@ -41,7 +41,34 @@ class ContactsViewModel @Inject constructor(
 
     fun addContact(title: String, value: String, type: String) {
         viewModelScope.launch {
-            contactDao.insert(Contact(channelTitle = title, contactValue = value, contactType = type))
+            val trimmedValue = value.trim()
+            if (trimmedValue.isEmpty()) {
+                _statusBanner.value = "Введите контакт"
+                return@launch
+            }
+            val finalValue = if (type == "telegram") {
+                val username = TelegramLinkExtractor.normalizeUsername(trimmedValue)
+                if (username == null) {
+                    _statusBanner.value = "Укажите корректный @username или ссылку t.me/..."
+                    return@launch
+                }
+                "@$username"
+            } else {
+                trimmedValue
+            }
+            val existing = contactDao.getAllOnce().any { c ->
+                val u1 = TelegramLinkExtractor.normalizeUsername(c.contactValue)
+                val u2 = TelegramLinkExtractor.normalizeUsername(finalValue)
+                if (u1 != null && u2 != null) u1.equals(u2, ignoreCase = true)
+                else c.contactValue.equals(finalValue, ignoreCase = true)
+            }
+            if (existing) {
+                _statusBanner.value = "$finalValue уже в списке"
+                return@launch
+            }
+            val cleanTitle = title.trim().ifBlank { finalValue }
+            contactDao.insert(Contact(channelTitle = cleanTitle, contactValue = finalValue, contactType = type))
+            _statusBanner.value = "Контакт $finalValue добавлен"
         }
     }
 
@@ -78,27 +105,45 @@ class ContactsViewModel @Inject constructor(
 
     fun exportCsv(context: Context, uri: Uri) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                BackupManager.writeContactsCsv(context, uri, contacts.value)
+            val ok = runCatching {
+                withContext(Dispatchers.IO) {
+                    BackupManager.writeContactsCsv(context, uri, contacts.value)
+                }
+            }.getOrDefault(false)
+            _statusBanner.value = if (ok) {
+                "Экспортировано ${contacts.value.size} контактов в CSV"
+            } else {
+                "Не удалось сохранить CSV файл"
             }
-            _statusBanner.value = "Экспортировано ${contacts.value.size} контактов в CSV"
         }
     }
 
     fun exportJson(context: Context, uri: Uri) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                BackupManager.writeContactsJson(context, uri, contacts.value, templates.value)
+            val ok = runCatching {
+                withContext(Dispatchers.IO) {
+                    BackupManager.writeContactsJson(context, uri, contacts.value, templates.value)
+                }
+            }.getOrDefault(false)
+            _statusBanner.value = if (ok) {
+                "JSON бэкап сохранён (${contacts.value.size} конт., ${templates.value.size} шабл.)"
+            } else {
+                "Не удалось сохранить JSON бэкап"
             }
-            _statusBanner.value = "JSON бэкап сохранён (${contacts.value.size} конт., ${templates.value.size} шабл.)"
         }
     }
 
     fun importBackup(context: Context, uri: Uri) {
         viewModelScope.launch {
-            val (importedContacts, importedTemplates) = withContext(Dispatchers.IO) {
-                BackupManager.importContactsBackup(context, uri)
+            val parsed = runCatching {
+                withContext(Dispatchers.IO) {
+                    BackupManager.importContactsBackup(context, uri)
+                }
+            }.getOrElse {
+                _statusBanner.value = "Не удалось прочитать файл импорта"
+                return@launch
             }
+            val (importedContacts, importedTemplates) = parsed
 
             val existingKeys = contactDao.getAllOnce().map {
                 (TelegramLinkExtractor.normalizeUsername(it.contactValue) ?: it.contactValue).lowercase()
@@ -118,7 +163,11 @@ class ContactsViewModel @Inject constructor(
                 templateDao.insertAll(uniqueTemplates)
             }
 
-            _statusBanner.value = "Импортировано: +${uniqueContacts.size} контактов, +${uniqueTemplates.size} шаблонов"
+            _statusBanner.value = if (uniqueContacts.isEmpty() && uniqueTemplates.isEmpty() && importedContacts.isEmpty() && importedTemplates.isEmpty()) {
+                "Файл импорта пуст или имеет неподдерживаемый формат"
+            } else {
+                "Импортировано: +${uniqueContacts.size} контактов, +${uniqueTemplates.size} шаблонов"
+            }
         }
     }
 }

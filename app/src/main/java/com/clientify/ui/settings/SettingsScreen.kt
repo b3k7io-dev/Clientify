@@ -50,12 +50,10 @@ import com.clientify.ui.components.CardDivider
 import com.clientify.ui.components.GlassCard
 import com.clientify.ui.components.HeaderMetaPill
 import com.clientify.ui.components.LiquidGradientButton
-import com.clientify.ui.components.SecondaryButton
 import com.clientify.ui.components.SectionKicker
 import com.clientify.ui.components.SegmentedControl
 import com.clientify.ui.components.TonalInset
 import com.clientify.ui.components.UnifiedTopBar
-import com.clientify.ui.theme.MonoCaptionStyle
 import com.clientify.ui.theme.TextSecondary
 import com.clientify.ui.theme.TextSecondaryLight
 
@@ -68,8 +66,6 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val tgApiHash by viewModel.tgApiHash.collectAsState()
     val delayMin by viewModel.delayMin.collectAsState()
     val delayMax by viewModel.delayMax.collectAsState()
-    val dailyLimit by viewModel.dailyLimit.collectAsState()
-    val usedToday by viewModel.usedToday.collectAsState()
     val saved by viewModel.saved.collectAsState()
     val feedback by viewModel.feedbackMessage.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
@@ -276,10 +272,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 }
             }
 
-            // Quota, Theme & Primary Save CTA
+            // Theme & Primary Save CTA
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SectionKicker("Квота и тема")
+                    SectionKicker("Оформление")
                     GlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -288,52 +284,20 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                         contentPadding = 14.dp
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Использовано",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = "$usedToday / $dailyLimit",
-                                    style = MonoCaptionStyle,
-                                    color = secColor
-                                )
-                            }
-                            AppTextField(
-                                value = dailyLimit,
-                                onValueChange = { viewModel.updateDailyLimit(it) },
-                                label = "Лимит / день",
-                                isMono = true
-                            )
                             SegmentedControl(
                                 options = listOf("dark" to "Тёмная", "light" to "Светлая", "system" to "Авто"),
                                 selected = themeMode,
                                 onSelect = { viewModel.setThemeMode(it) }
                             )
                             CardDivider()
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                SecondaryButton(
-                                    text = "Сброс квоты",
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        viewModel.resetQuota()
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                LiquidGradientButton(
-                                    text = if (saved) "Сохранено" else "Сохранить",
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        viewModel.saveAllSettings()
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                            LiquidGradientButton(
+                                text = if (saved) "Сохранено" else "Сохранить",
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewModel.saveAllSettings()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
@@ -388,7 +352,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             logoShimmer = true,
             modifier = Modifier.align(Alignment.TopCenter),
             trailingContent = {
-                HeaderMetaPill(text = "v1.6.1")
+                HeaderMetaPill(text = "v1.6.2")
             }
         )
     }

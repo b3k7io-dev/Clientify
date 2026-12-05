@@ -114,7 +114,10 @@ class TdLibManager @Inject constructor(
                         _authState.value = TdAuthState.NeedsCredentials
                         return@launch
                     }
-                    val dbKey = prefs.getOrCreateTdlibDbKey()
+                    val dbKey = runCatching { prefs.getOrCreateTdlibDbKey() }.getOrElse { err ->
+                        _authState.value = TdAuthState.Error(err.message ?: "Ошибка ключа безопасности TDLib")
+                        return@launch
+                    }
                     val dbDir = File(context.filesDir, "tdlib_db").apply { mkdirs() }
                     MediaPrivacyHelper.ensureDirNoMedia(dbDir)
                     val filesDir = File(context.filesDir, "tdlib_files").apply { mkdirs() }

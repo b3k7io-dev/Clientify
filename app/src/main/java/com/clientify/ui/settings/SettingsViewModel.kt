@@ -52,12 +52,6 @@ class SettingsViewModel @Inject constructor(
     private val _delayMax = MutableStateFlow("30")
     val delayMax: StateFlow<String> = _delayMax.asStateFlow()
 
-    private val _dailyLimit = MutableStateFlow("15")
-    val dailyLimit: StateFlow<String> = _dailyLimit.asStateFlow()
-
-    val usedToday: StateFlow<Int> = prefs.usedToday
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
-
     val defaultTemplateId: StateFlow<Long> = prefs.defaultTemplateId
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), -1L)
 
@@ -82,7 +76,6 @@ class SettingsViewModel @Inject constructor(
             _tgApiHash.value = prefs.telegramApiHash.first()
             _delayMin.value = prefs.delayMinSec.first().toString()
             _delayMax.value = prefs.delayMaxSec.first().toString()
-            _dailyLimit.value = prefs.dailyLimit.first().toString()
         }
     }
 
@@ -127,10 +120,6 @@ class SettingsViewModel @Inject constructor(
         _delayMax.value = v.filter { it.isDigit() }
     }
 
-    fun updateDailyLimit(v: String) {
-        _dailyLimit.value = v.filter { it.isDigit() }
-    }
-
     fun saveAllSettings() {
         viewModelScope.launch {
             prefs.setYoutubeApiKey(_apiKey.value)
@@ -148,10 +137,6 @@ class SettingsViewModel @Inject constructor(
             _delayMax.value = maxD.toString()
             prefs.setBroadcastDelays(minD, maxD)
 
-            val limit = (_dailyLimit.value.toIntOrNull() ?: 15).coerceIn(1, 500)
-            _dailyLimit.value = limit.toString()
-            prefs.setDailyLimit(limit)
-
             _saved.value = true
             _feedbackMessage.value = "Все настройки сохранены"
         }
@@ -168,13 +153,6 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             prefs.setDefaultTemplateId(id)
             _feedbackMessage.value = "Шаблон по умолчанию обновлён"
-        }
-    }
-
-    fun resetQuota() {
-        viewModelScope.launch {
-            prefs.resetQuotaToday()
-            _feedbackMessage.value = "Дневная квота сброшена"
         }
     }
 

@@ -12,6 +12,7 @@ import com.clientify.domain.model.SearchFilters
 import com.clientify.domain.model.SearchHistoryEntry
 import com.clientify.domain.model.YouTubeChannel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,10 +21,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 import javax.inject.Inject
 
 data class SearchUiState(
@@ -38,8 +35,8 @@ data class SearchUiState(
     val results: List<YouTubeChannel> = emptyList(),
     val stats: Triple<Int, Int, Int>? = null, // withTg, inDesc, inVideos
     val loading: Boolean = false,
+    val hasSearched: Boolean = false,
     val error: String? = null,
-    val quota: Triple<Int, Int, Int>? = null, // dailyLimit, usedToday, remaining
     val advancedOpen: Boolean = false,
     val isFromCache: Boolean = false,
     val cachedAt: Long? = null,
@@ -57,6 +54,8 @@ class SearchViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(SearchUiState())
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
 
+    private var searchJob: Job? = null
+
     val savedUsernames: StateFlow<Set<String>> = contactDao.getAll()
         .map { list ->
             list.mapNotNull { TelegramLinkExtractor.normalizeUsername(it.contactValue)?.lowercase() }.toSet()
@@ -64,29 +63,7 @@ class SearchViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     init {
-        loadQuota()
         loadCachedSearchIfEmpty()
-    }
-
-    fun refreshQuota() {
-        loadQuota()
-    }
-
-    private fun loadQuota() {
-        viewModelScope.launch {
-            val limit = prefs.dailyLimit.first()
-            val used = prefs.usedToday.first()
-            val ptDate = prefs.ptDate.first()
-            val today = currentPtDate()
-            val actualUsed = if (ptDate == today) used else 0
-            if (ptDate != today) {
-                prefs.setPtDate(today)
-                prefs.setUsedToday(0)
-            }
-            _uiState.value = _uiState.value.copy(
-                quota = Triple(limit, actualUsed, (limit - actualUsed).coerceAtLeast(0))
-            )
-        }
     }
 
     private fun loadCachedSearchIfEmpty() {
@@ -118,12 +95,6 @@ class SearchViewModel @Inject constructor(
     fun toggleAdvanced() { _uiState.value = _uiState.value.copy(advancedOpen = !_uiState.value.advancedOpen) }
     fun dismissHarvestMessage() { _uiState.value = _uiState.value.copy(harvestMessage = null) }
 
-    private fun currentPtDate(): String {
-        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        fmt.timeZone = TimeZone.getTimeZone("America/Los_Angeles")
-        return fmt.format(Date())
-    }
-
     fun searchWithQuery(newQuery: String) {
         _uiState.value = _uiState.value.copy(query = newQuery, error = null)
         search()
@@ -144,6 +115,19 @@ class SearchViewModel @Inject constructor(
         search()
     }
 
+    fun resetFiltersAndRetry() {
+        _uiState.value = _uiState.value.copy(
+            days = 0,
+            minSubs = 0,
+            maxSubs = null,
+            lang = "any",
+            requireChannelLink = false,
+            requireRecentLink = false,
+            error = null
+        )
+        search()
+    }
+
     fun search() {
         val state = _uiState.value
         if (state.query.trim().length < 2) {
@@ -151,27 +135,13 @@ class SearchViewModel @Inject constructor(
             return
         }
 
-        viewModelScope.launch {
-            val today = currentPtDate()
-            val ptDate = prefs.ptDate.first()
-            val limit = prefs.dailyLimit.first()
-            val currentUsed = if (ptDate == today) prefs.usedToday.first() else {
-                prefs.setPtDate(today)
-                prefs.setUsedToday(0)
-                0
-            }
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
-                quota = Triple(limit, currentUsed, (limit - currentUsed).coerceAtLeast(0))
+                loading = true,
+                error = null,
+                harvestMessage = null
             )
-            if (currentUsed >= limit) {
-                _uiState.value = _uiState.value.copy(
-                    loading = false,
-                    error = "Дневной лимит поисков ($limit) исчерпан. Увеличьте лимит или сбросьте счётчик в Опциях."
-                )
-                return@launch
-            }
-
-            _uiState.value = _uiState.value.copy(loading = true, error = null, harvestMessage = null)
             val filters = SearchFilters(
                 query = state.query.trim(),
                 days = state.days,
@@ -193,6 +163,7 @@ class SearchViewModel @Inject constructor(
                     results = channels,
                     stats = Triple(withTg, inDesc, inVid),
                     loading = false,
+                    hasSearched = true,
                     error = null,
                     isFromCache = false,
                     cachedAt = System.currentTimeMillis()
@@ -211,16 +182,10 @@ class SearchViewModel @Inject constructor(
                         resultCount = channels.size
                     )
                 )
-
-                val used = prefs.usedToday.first() + 1
-                prefs.setUsedToday(used)
-                val limit = prefs.dailyLimit.first()
-                _uiState.value = _uiState.value.copy(
-                    quota = Triple(limit, used, (limit - used).coerceAtLeast(0))
-                )
             }.onFailure { e ->
                 _uiState.value = _uiState.value.copy(
                     loading = false,
+                    hasSearched = true,
                     error = e.message ?: "Ошибка поиска"
                 )
             }
@@ -348,7 +313,12 @@ class SearchViewModel @Inject constructor(
     }
 
     fun clearResults() {
-        _uiState.value = _uiState.value.copy(results = emptyList(), stats = null, isFromCache = false)
+        _uiState.value = _uiState.value.copy(
+            results = emptyList(),
+            stats = null,
+            hasSearched = false,
+            isFromCache = false
+        )
     }
 
     fun retry() {

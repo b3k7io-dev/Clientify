@@ -17,6 +17,7 @@ object CryptoUtils {
     private const val IV_SIZE = 12
     private const val TAG_BITS = 128
 
+    @Synchronized
     private fun getOrCreateSecretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
         val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
@@ -35,6 +36,7 @@ object CryptoUtils {
         return keyGenerator.generateKey()
     }
 
+    @Synchronized
     fun encrypt(plainText: String): String {
         if (plainText.isEmpty()) return ""
         return try {
@@ -51,19 +53,29 @@ object CryptoUtils {
         }
     }
 
-    fun decrypt(encryptedBase64: String): String {
+    @Synchronized
+    fun decryptOrNull(encryptedBase64: String): String? {
         if (encryptedBase64.isBlank()) return ""
-        return try {
-            val combined = Base64.decode(encryptedBase64, Base64.NO_WRAP)
-            if (combined.size <= IV_SIZE) return ""
-            val iv = combined.copyOfRange(0, IV_SIZE)
-            val cipherBytes = combined.copyOfRange(IV_SIZE, combined.size)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(TAG_BITS, iv))
-            String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
-        } catch (_: Exception) {
-            ""
+        for (attempt in 0..1) {
+            val decrypted = try {
+                val combined = Base64.decode(encryptedBase64, Base64.NO_WRAP)
+                if (combined.size <= IV_SIZE) return null
+                val iv = combined.copyOfRange(0, IV_SIZE)
+                val cipherBytes = combined.copyOfRange(IV_SIZE, combined.size)
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(TAG_BITS, iv))
+                String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
+            } catch (_: Exception) {
+                null
+            }
+            if (decrypted != null) return decrypted
         }
+        return null
+    }
+
+    @Synchronized
+    fun decrypt(encryptedBase64: String): String {
+        return decryptOrNull(encryptedBase64) ?: ""
     }
 
     fun generateRandomKeyBytes(length: Int = 32): ByteArray {

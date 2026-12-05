@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 
 object SmartDns : Dns {
 
-    private val dnsExecutor = Executors.newCachedThreadPool { r ->
+    private val dnsExecutor = Executors.newFixedThreadPool(4) { r ->
         Thread(r, "clientify-dns").apply { isDaemon = true }
     }
 
@@ -60,8 +60,9 @@ object SmartDns : Dns {
             "https://8.8.8.8/resolve?name=$encoded&type=A"
         )
         for (urlStr in endpoints) {
+            var conn: HttpURLConnection? = null
             try {
-                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 2500
                     readTimeout = 2500
                     requestMethod = "GET"
@@ -86,6 +87,8 @@ object SmartDns : Dns {
                 }
             } catch (_: Exception) {
                 // try next DoH provider
+            } finally {
+                conn?.disconnect()
             }
         }
         return emptyList()
