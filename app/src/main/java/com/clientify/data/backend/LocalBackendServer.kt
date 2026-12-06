@@ -4,7 +4,11 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import com.clientify.data.api.SmartDns
+import com.clientify.data.telegram.TdHandleInspection
+import com.clientify.data.telegram.TdLibManager
+import com.clientify.data.util.ExtractedTgCandidates
 import com.clientify.data.util.TelegramLinkExtractor
+import kotlinx.coroutines.runBlocking
 import com.clientify.domain.model.SearchFilters
 import com.clientify.domain.model.YouTubeChannel
 import com.google.gson.Gson
@@ -29,14 +33,18 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class LocalBackendServer @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val tdLibManager: TdLibManager
 ) {
     private val gson = Gson()
     private val startedAt = System.currentTimeMillis()
@@ -55,6 +63,35 @@ class LocalBackendServer @Inject constructor(
         .callTimeout(18, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
+
+    private val tgWebClient: OkHttpClient = OkHttpClient.Builder()
+        .dns(SmartDns)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .writeTimeout(4, TimeUnit.SECONDS)
+        .callTimeout(7, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .retryOnConnectionFailure(false)
+        .build()
+
+    private enum class TgEntityKind { PERSONAL, CHANNEL, BOT, UNKNOWN }
+
+    private data class TgResolution(
+        val kind: TgEntityKind,
+        val bioHandles: List<String> = emptyList()
+    )
+
+    private class TgSearchContext(
+        val cache: ConcurrentHashMap<String, TgResolution> = ConcurrentHashMap(),
+        val webNetworkFailures: AtomicInteger = AtomicInteger(0),
+        val webHasSucceeded: AtomicBoolean = AtomicBoolean(false)
+    )
+
+    private data class ResolvedSourceResult(
+        val directDmLinks: List<String>,
+        val tgkBioDmLinks: List<String>,
+        val fallbackTgkLinks: List<String>
+    )
 
     @Volatile
     private var serverSocket: ServerSocket? = null
@@ -228,6 +265,7 @@ class LocalBackendServer @Inject constructor(
         val matchedChannels = mutableListOf<YouTubeChannel>()
         val checkedChannelIds = linkedSetOf<String>()
         val searchDeadlineMs = System.currentTimeMillis() + 140_000L
+        val tgContext = TgSearchContext()
 
         fun matchesQuickPreFilter(chObj: JSONObject): Boolean {
             val stats = chObj.optJSONObject("statistics")
@@ -238,7 +276,7 @@ class LocalBackendServer @Inject constructor(
             // Pre-reject by channel bio ONLY when recent video links are not allowed as an alternative
             if (filters.requireChannelLink && !filters.requireRecentLink) {
                 val desc = chObj.optJSONObject("snippet")?.optString("description").orEmpty()
-                if (TelegramLinkExtractor.extractPersonalLinks(desc).isEmpty()) return false
+                if (!TelegramLinkExtractor.hasAnyTelegramReference(desc)) return false
             }
             return true
         }
@@ -282,9 +320,9 @@ class LocalBackendServer @Inject constructor(
                 val enrichPool = Executors.newFixedThreadPool(minOf(8, maxOf(1, toEnrich.size)))
                 val enriched = try {
                     val futures = toEnrich.map { chObj ->
-                        enrichPool.submit(Callable { enrichChannel(chObj, apiKey) })
+                        enrichPool.submit(Callable { enrichChannel(chObj, apiKey, tgContext) })
                     }
-                    futures.mapNotNull { f -> runCatching { f.get(20, TimeUnit.SECONDS) }.getOrNull() }
+                    futures.mapNotNull { f -> runCatching { f.get(24, TimeUnit.SECONDS) }.getOrNull() }
                 } finally {
                     enrichPool.shutdownNow()
                 }
@@ -485,22 +523,63 @@ class LocalBackendServer @Inject constructor(
         return 200 to payload
     }
 
-    private fun enrichChannel(item: JSONObject, apiKey: String): YouTubeChannel {
+    private fun enrichChannel(
+        item: JSONObject,
+        apiKey: String,
+        tgContext: TgSearchContext
+    ): YouTubeChannel {
         val snippet = item.optJSONObject("snippet")
         val stats = item.optJSONObject("statistics")
         val contentDetails = item.optJSONObject("contentDetails")
         val desc = snippet?.optString("description").orEmpty()
-        val channelLinks = TelegramLinkExtractor.extractPersonalLinks(desc)
-        val uploadsId = contentDetails?.optJSONObject("relatedPlaylists")?.optString("uploads").orEmpty()
-        val videoLinks = if (uploadsId.isNotBlank()) {
-            fetchRecentVideoTelegramLinks(uploadsId, apiKey)
-        } else emptyList()
 
-        val allLinks = (channelLinks + videoLinks).distinct()
+        val descCandidates = TelegramLinkExtractor.extractCandidates(desc)
+        val descResolved = resolveCandidateGroup(descCandidates, tgContext)
+
+        val uploadsId = contentDetails?.optJSONObject("relatedPlaylists")?.optString("uploads").orEmpty()
+        val videoCandidates = if (uploadsId.isNotBlank()) {
+            fetchRecentVideoTelegramCandidates(uploadsId, apiKey)
+        } else {
+            ExtractedTgCandidates(emptyList(), emptyList())
+        }
+        val videoResolved = resolveCandidateGroup(videoCandidates, tgContext)
+
+        val primaryDmLinks = distinctLinksCaseInsensitive(
+            descResolved.directDmLinks +
+                videoResolved.directDmLinks +
+                descResolved.tgkBioDmLinks +
+                videoResolved.tgkBioDmLinks
+        )
+        val fallbackTgkLinks = distinctLinksCaseInsensitive(
+            descResolved.fallbackTgkLinks + videoResolved.fallbackTgkLinks
+        )
+        val allLinks = if (primaryDmLinks.isNotEmpty()) primaryDmLinks else fallbackTgkLinks
+
+        val hasInDesc = descResolved.directDmLinks.isNotEmpty() ||
+            descResolved.tgkBioDmLinks.isNotEmpty() ||
+            (primaryDmLinks.isEmpty() && descResolved.fallbackTgkLinks.isNotEmpty())
+        val hasInVideos = videoResolved.directDmLinks.isNotEmpty() ||
+            videoResolved.tgkBioDmLinks.isNotEmpty() ||
+            (primaryDmLinks.isEmpty() && videoResolved.fallbackTgkLinks.isNotEmpty())
+
+        val usedDirect = descResolved.directDmLinks.isNotEmpty() || videoResolved.directDmLinks.isNotEmpty()
+        val usedTgkBio = descResolved.tgkBioDmLinks.isNotEmpty() || videoResolved.tgkBioDmLinks.isNotEmpty()
+
         val linkSource = when {
-            channelLinks.isNotEmpty() && videoLinks.isNotEmpty() -> "Описание и видео"
-            channelLinks.isNotEmpty() -> "Описание канала"
-            videoLinks.isNotEmpty() -> "Недавние видео"
+            usedTgkBio && usedDirect -> when {
+                hasInDesc && hasInVideos -> "Описание и видео + ТГК"
+                hasInDesc -> "Описание + ТГК"
+                else -> "Видео + ТГК"
+            }
+            usedTgkBio -> when {
+                hasInDesc && hasInVideos -> "Описание и видео (ТГК)"
+                hasInDesc -> "Из ТГК (описание)"
+                else -> "Из ТГК (видео)"
+            }
+            primaryDmLinks.isEmpty() && allLinks.isNotEmpty() -> "ТГК (без лички)"
+            hasInDesc && hasInVideos -> "Описание и видео"
+            hasInDesc -> "Описание канала"
+            hasInVideos -> "Недавние видео"
             else -> "none"
         }
 
@@ -524,9 +603,256 @@ class LocalBackendServer @Inject constructor(
             customUrl = snippet?.optString("customUrl")?.takeIf { it.isNotBlank() },
             extractedLinks = allLinks,
             linkSource = linkSource,
-            linkInChannelDescription = channelLinks.isNotEmpty(),
-            linkInRecentVideos = videoLinks.isNotEmpty()
+            linkInChannelDescription = hasInDesc,
+            linkInRecentVideos = hasInVideos
         )
+    }
+
+    private fun distinctLinksCaseInsensitive(links: List<String>): List<String> {
+        val seen = HashSet<String>()
+        val out = ArrayList<String>(links.size)
+        for (link in links) {
+            val norm = TelegramLinkExtractor.normalizeUsername(link)?.lowercase() ?: link.lowercase()
+            if (seen.add(norm)) {
+                out.add(link)
+            }
+        }
+        return out
+    }
+
+    private fun resolveCandidateGroup(
+        candidates: ExtractedTgCandidates,
+        ctx: TgSearchContext
+    ): ResolvedSourceResult {
+        if (!candidates.hasAny) {
+            return ResolvedSourceResult(emptyList(), emptyList(), emptyList())
+        }
+        val directDm = mutableListOf<String>()
+        val tgkBioDm = mutableListOf<String>()
+        val fallbackTgk = mutableListOf<String>()
+        val seenTgk = HashSet<String>()
+
+        fun extractDmFromTgkBio(bioHandles: List<String>, originLower: String): List<String> {
+            val found = mutableListOf<String>()
+            for (b in bioHandles.take(5)) {
+                val bLower = b.lowercase()
+                if (bLower == originLower) continue
+                val bRes = resolveTelegramHandle(b, ctx)
+                when (bRes.kind) {
+                    TgEntityKind.PERSONAL, TgEntityKind.UNKNOWN -> found.add("https://t.me/$b")
+                    TgEntityKind.CHANNEL -> {
+                        for (sub in bRes.bioHandles.take(3)) {
+                            val subLower = sub.lowercase()
+                            if (subLower == originLower || subLower == bLower) continue
+                            val subRes = resolveTelegramHandle(sub, ctx)
+                            if (subRes.kind == TgEntityKind.PERSONAL || subRes.kind == TgEntityKind.UNKNOWN) {
+                                found.add("https://t.me/$sub")
+                            }
+                        }
+                    }
+                    TgEntityKind.BOT -> Unit
+                }
+            }
+            return found
+        }
+
+        for (handle in candidates.standardHandles.take(6)) {
+            val res = resolveTelegramHandle(handle, ctx)
+            when (res.kind) {
+                TgEntityKind.PERSONAL, TgEntityKind.UNKNOWN -> {
+                    directDm.add("https://t.me/$handle")
+                }
+                TgEntityKind.BOT -> Unit
+                TgEntityKind.CHANNEL -> {
+                    val lower = handle.lowercase()
+                    if (seenTgk.add(lower)) {
+                        val bioDms = extractDmFromTgkBio(res.bioHandles, lower)
+                        if (bioDms.isNotEmpty()) {
+                            tgkBioDm.addAll(bioDms)
+                        } else {
+                            fallbackTgk.add("https://t.me/$handle")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (handle in candidates.channelOnlyHandles.take(4)) {
+            val lower = handle.lowercase()
+            if (!seenTgk.add(lower)) continue
+            val res = resolveTelegramHandle(handle, ctx)
+            if (res.kind == TgEntityKind.BOT) continue
+            val bioDms = extractDmFromTgkBio(res.bioHandles, lower)
+            if (bioDms.isNotEmpty()) {
+                tgkBioDm.addAll(bioDms)
+            } else {
+                fallbackTgk.add("https://t.me/$handle")
+            }
+        }
+
+        return ResolvedSourceResult(
+            directDmLinks = distinctLinksCaseInsensitive(directDm),
+            tgkBioDmLinks = distinctLinksCaseInsensitive(tgkBioDm),
+            fallbackTgkLinks = distinctLinksCaseInsensitive(fallbackTgk)
+        )
+    }
+
+    private fun resolveTelegramHandle(handle: String, ctx: TgSearchContext): TgResolution {
+        val key = handle.lowercase()
+        ctx.cache[key]?.let { return it }
+
+        var resolution = fetchTelegramWebResolution(handle, ctx)
+        if (resolution.kind == TgEntityKind.UNKNOWN && tdLibManager.isReady()) {
+            resolution = inspectViaTdLib(handle)
+        }
+        ctx.cache.putIfAbsent(key, resolution)
+        return resolution
+    }
+
+    private fun inspectViaTdLib(handle: String): TgResolution {
+        val inspection = runCatching {
+            runBlocking { tdLibManager.inspectPublicHandle(handle) }
+        }.getOrDefault(TdHandleInspection.Unknown)
+
+        return when (inspection) {
+            TdHandleInspection.Personal -> TgResolution(TgEntityKind.PERSONAL)
+            TdHandleInspection.BotOrDeleted -> TgResolution(TgEntityKind.BOT)
+            TdHandleInspection.Unknown -> TgResolution(TgEntityKind.UNKNOWN)
+            is TdHandleInspection.Channel -> {
+                val handles = extractBioHandles(inspection.bioText, selfHandle = handle)
+                TgResolution(TgEntityKind.CHANNEL, handles)
+            }
+        }
+    }
+
+    private fun fetchTelegramWebResolution(handle: String, ctx: TgSearchContext): TgResolution {
+        if (!ctx.webHasSucceeded.get() && ctx.webNetworkFailures.get() >= 4) {
+            return TgResolution(TgEntityKind.UNKNOWN)
+        }
+
+        return try {
+            val req = Request.Builder()
+                .url("https://t.me/$handle")
+                .get()
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+                )
+                .header("Accept", "text/html,application/xhtml+xml")
+                .header("Accept-Language", "ru,en;q=0.9")
+                .build()
+
+            tgWebClient.newCall(req).execute().use { resp ->
+                ctx.webHasSucceeded.set(true)
+                ctx.webNetworkFailures.set(0)
+                if (!resp.isSuccessful) {
+                    return TgResolution(TgEntityKind.UNKNOWN)
+                }
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank() || !body.contains("tgme_page_title")) {
+                    return TgResolution(TgEntityKind.UNKNOWN)
+                }
+
+                val extraRaw = Regex(
+                    "<div class=\"tgme_page_extra\"[^>]*>(.*?)</div>",
+                    setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+                ).find(body)?.groupValues?.getOrNull(1).orEmpty()
+                val extraText = unescapeHtml(extraRaw.replace(Regex("<[^>]+>"), " ")).trim()
+
+                val hasPreview = body.contains("tgme_page_context_link") ||
+                    body.contains("Preview channel", ignoreCase = true)
+                val isChannelOrGroup = hasPreview ||
+                    extraText.contains("subscribers", ignoreCase = true) ||
+                    extraText.contains("members", ignoreCase = true)
+
+                val isBot = !isChannelOrGroup && (
+                    extraText.contains("monthly users", ignoreCase = true) ||
+                        (extraText.trim().lowercase().endsWith("bot") &&
+                            body.contains("tgme_action_button_new"))
+                    )
+                if (isBot) {
+                    return TgResolution(TgEntityKind.BOT)
+                }
+
+                if (!isChannelOrGroup) {
+                    return if (extraText.startsWith("@")) {
+                        TgResolution(TgEntityKind.PERSONAL)
+                    } else {
+                        TgResolution(TgEntityKind.UNKNOWN)
+                    }
+                }
+
+                val descHtml = Regex(
+                    "<div class=\"tgme_page_description\"[^>]*>(.*?)</div>",
+                    setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+                ).find(body)?.groupValues?.getOrNull(1).orEmpty()
+
+                val hrefs = Regex(
+                    "href=[\"']([^\"']+)[\"']",
+                    RegexOption.IGNORE_CASE
+                ).findAll(descHtml).map { unescapeHtml(it.groupValues[1]) }.toList()
+
+                val descText = unescapeHtml(
+                    descHtml
+                        .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+                        .replace(Regex("<[^>]+>"), " ")
+                )
+
+                val ogDesc = Regex(
+                    "<meta\\s+property=[\"']og:description[\"']\\s+content=[\"']([^\"']*)[\"']",
+                    RegexOption.IGNORE_CASE
+                ).find(body)?.groupValues?.getOrNull(1).orEmpty()
+
+                val combinedBio = buildString {
+                    append(descText)
+                    if (hrefs.isNotEmpty()) {
+                        append('\n').append(hrefs.joinToString("\n"))
+                    }
+                    if (isBlank() && ogDesc.isNotBlank()) {
+                        append(unescapeHtml(ogDesc))
+                    }
+                }
+
+                val bioHandles = extractBioHandles(combinedBio, selfHandle = handle)
+                TgResolution(TgEntityKind.CHANNEL, bioHandles)
+            }
+        } catch (_: Exception) {
+            ctx.webNetworkFailures.incrementAndGet()
+            TgResolution(TgEntityKind.UNKNOWN)
+        }
+    }
+
+    private fun extractBioHandles(text: String, selfHandle: String): List<String> {
+        if (text.isBlank()) return emptyList()
+        val selfLower = selfHandle.lowercase()
+        val candidates = TelegramLinkExtractor.extractCandidates(text)
+        val seen = HashSet<String>()
+        val out = ArrayList<String>()
+        for (h in candidates.standardHandles + candidates.channelOnlyHandles) {
+            val lower = h.lowercase()
+            if (lower != selfLower && seen.add(lower)) {
+                out.add(h)
+            }
+        }
+        return out
+    }
+
+    private fun unescapeHtml(input: String): String {
+        if (input.isEmpty() || !input.contains('&')) return input
+        var out = input
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&#039;", "'")
+            .replace("&#x27;", "'")
+            .replace("&nbsp;", " ")
+        out = Regex("&#(\\d+);").replace(out) { m ->
+            val code = m.groupValues[1].toIntOrNull()
+            if (code != null && code in 32..0x10FFFF) String(Character.toChars(code)) else m.value
+        }
+        return out
     }
 
     private fun fetchShortVideoIds(videoIds: List<String>, apiKey: String): Set<String> {
@@ -552,7 +878,7 @@ class LocalBackendServer @Inject constructor(
         }.getOrDefault(emptySet())
     }
 
-    private fun fetchRecentVideoTelegramLinks(uploadsId: String, apiKey: String): List<String> {
+    private fun fetchRecentVideoTelegramCandidates(uploadsId: String, apiKey: String): ExtractedTgCandidates {
         return runCatching {
             val playlist = callGoogleYouTube(
                 endpoint = "playlistItems",
@@ -562,9 +888,9 @@ class LocalBackendServer @Inject constructor(
                     "maxResults" to "12"
                 ),
                 apiKey = apiKey
-            ).getOrNull() ?: return emptyList()
+            ).getOrNull() ?: return ExtractedTgCandidates(emptyList(), emptyList())
 
-            val items = playlist.optJSONArray("items") ?: return emptyList()
+            val items = playlist.optJSONArray("items") ?: return ExtractedTgCandidates(emptyList(), emptyList())
             val vids = mutableListOf<String>()
             val entryPairs = mutableListOf<Pair<String, String>>()
             for (i in 0 until items.length()) {
@@ -583,12 +909,22 @@ class LocalBackendServer @Inject constructor(
                     entryPairs.filter { it.first in shortIds }
                 ).take(8)
 
-            val links = linkedSetOf<String>()
+            val stdSeen = HashSet<String>()
+            val stdOut = mutableListOf<String>()
+            val chSeen = HashSet<String>()
+            val chOut = mutableListOf<String>()
             for ((_, desc) in orderedDescs) {
-                links.addAll(TelegramLinkExtractor.extractPersonalLinks(desc))
+                val c = TelegramLinkExtractor.extractCandidates(desc)
+                for (h in c.standardHandles) {
+                    if (stdSeen.add(h.lowercase())) stdOut.add(h)
+                }
+                for (h in c.channelOnlyHandles) {
+                    val lower = h.lowercase()
+                    if (lower !in stdSeen && chSeen.add(lower)) chOut.add(h)
+                }
             }
-            links.toList()
-        }.getOrDefault(emptyList())
+            ExtractedTgCandidates(stdOut, chOut)
+        }.getOrDefault(ExtractedTgCandidates(emptyList(), emptyList()))
     }
 
     private fun callGoogleYouTube(

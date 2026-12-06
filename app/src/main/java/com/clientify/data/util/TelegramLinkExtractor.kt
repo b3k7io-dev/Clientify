@@ -1,5 +1,12 @@
 package com.clientify.data.util
 
+data class ExtractedTgCandidates(
+    val standardHandles: List<String>,
+    val channelOnlyHandles: List<String>
+) {
+    val hasAny: Boolean get() = standardHandles.isNotEmpty() || channelOnlyHandles.isNotEmpty()
+}
+
 object TelegramLinkExtractor {
     private val NON_PERSONAL_HANDLES = setOf(
         "joinchat", "share", "iv", "s", "c", "addstickers", "addemoji",
@@ -11,6 +18,16 @@ object TelegramLinkExtractor {
 
     private val TG_URL_REGEX = Regex(
         """(?:https?://)?(?:www\.)?(?:t\.me|telegram\.me|telegram\.dog)/([A-Za-z][A-Za-z0-9_]{3,31})(?![A-Za-z0-9_]|/[A-Za-z0-9_])""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val TG_PREVIEW_REGEX = Regex(
+        """(?:https?://)?(?:www\.)?(?:t\.me|telegram\.me|telegram\.dog)/s/([A-Za-z][A-Za-z0-9_]{3,31})(?![A-Za-z0-9_])""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val TG_POST_REGEX = Regex(
+        """(?:https?://)?(?:www\.)?(?:t\.me|telegram\.me|telegram\.dog)/([A-Za-z][A-Za-z0-9_]{3,31})/\d+(?![A-Za-z0-9_])""",
         RegexOption.IGNORE_CASE
     )
 
@@ -39,14 +56,14 @@ object TelegramLinkExtractor {
         return clean.matches(Regex("""^[A-Za-z][A-Za-z0-9_]{3,31}$"""))
     }
 
-    fun extractPersonalLinks(text: String): List<String> {
+    fun extractPersonalHandles(text: String): List<String> {
         if (text.isBlank()) return emptyList()
         val seenLower = HashSet<String>()
         val result = ArrayList<String>()
 
         fun addIfValid(handle: String) {
             if (isPersonalUsername(handle) && seenLower.add(handle.lowercase())) {
-                result.add("https://t.me/$handle")
+                result.add(handle)
             }
         }
 
@@ -55,6 +72,39 @@ object TelegramLinkExtractor {
         AT_MENTION_REGEX.findAll(text).forEach { match -> addIfValid(match.groupValues[1]) }
 
         return result
+    }
+
+    fun extractPersonalLinks(text: String): List<String> {
+        return extractPersonalHandles(text).map { "https://t.me/$it" }
+    }
+
+    fun extractChannelOnlyHandles(text: String): List<String> {
+        if (text.isBlank()) return emptyList()
+        val seenLower = HashSet<String>()
+        val result = ArrayList<String>()
+
+        fun addIfValid(handle: String) {
+            if (isPersonalUsername(handle) && seenLower.add(handle.lowercase())) {
+                result.add(handle)
+            }
+        }
+
+        TG_PREVIEW_REGEX.findAll(text).forEach { match -> addIfValid(match.groupValues[1]) }
+        TG_POST_REGEX.findAll(text).forEach { match -> addIfValid(match.groupValues[1]) }
+
+        return result
+    }
+
+    fun extractCandidates(text: String): ExtractedTgCandidates {
+        if (text.isBlank()) return ExtractedTgCandidates(emptyList(), emptyList())
+        val standard = extractPersonalHandles(text)
+        val standardLower = standard.map { it.lowercase() }.toSet()
+        val channelOnly = extractChannelOnlyHandles(text).filter { it.lowercase() !in standardLower }
+        return ExtractedTgCandidates(standardHandles = standard, channelOnlyHandles = channelOnly)
+    }
+
+    fun hasAnyTelegramReference(text: String): Boolean {
+        return extractPersonalHandles(text).isNotEmpty() || extractChannelOnlyHandles(text).isNotEmpty()
     }
 
     fun normalizeUsername(contactValue: String): String? {

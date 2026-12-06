@@ -14,8 +14,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.drinkless.tdlib.Client
@@ -33,6 +35,13 @@ sealed class TdSendResult {
     data class Failed(val error: String) : TdSendResult()
 }
 
+sealed class TdHandleInspection {
+    data object Personal : TdHandleInspection()
+    data object BotOrDeleted : TdHandleInspection()
+    data class Channel(val bioText: String) : TdHandleInspection()
+    data object Unknown : TdHandleInspection()
+}
+
 @Singleton
 class TdLibManager @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -47,6 +56,11 @@ class TdLibManager @Inject constructor(
     private var client: Client? = null
     private var lastPhoneInput: String = ""
     private val initMutex = Mutex()
+    private val inspectMutex = Mutex()
+    @Volatile
+    private var lastInspectAtMs: Long = 0L
+
+    fun isReady(): Boolean = client != null && _authState.value is TdAuthState.Ready
 
     fun ensureInitialized() {
         if (client != null) return
@@ -249,6 +263,54 @@ class TdLibManager @Inject constructor(
             runCatching { sendRequestOn(c, TdApi.LogOut()) }
         } else {
             _authState.value = TdAuthState.WaitPhoneNumber
+        }
+    }
+
+    suspend fun inspectPublicHandle(rawHandle: String): TdHandleInspection {
+        val c = client ?: return TdHandleInspection.Unknown
+        if (_authState.value !is TdAuthState.Ready) return TdHandleInspection.Unknown
+        val handle = TelegramLinkExtractor.normalizeUsername(rawHandle)
+            ?: rawHandle.trim().removePrefix("@").trim()
+        if (handle.isBlank()) return TdHandleInspection.Unknown
+
+        return inspectMutex.withLock {
+            val elapsed = System.currentTimeMillis() - lastInspectAtMs
+            if (elapsed in 0..219) {
+                delay(220L - elapsed)
+            }
+            lastInspectAtMs = System.currentTimeMillis()
+
+            withTimeoutOrNull(4500L) {
+                try {
+                    val searchResp = sendRequestOn(c, TdApi.SearchPublicChat(handle))
+                    if (searchResp !is TdApi.Chat) {
+                        return@withTimeoutOrNull TdHandleInspection.Unknown
+                    }
+                    when (val chatType = searchResp.type) {
+                        is TdApi.ChatTypePrivate -> {
+                            val userResp = sendRequestOn(c, TdApi.GetUser(chatType.userId))
+                            if (userResp is TdApi.User && (userResp.type is TdApi.UserTypeBot || userResp.type is TdApi.UserTypeDeleted)) {
+                                TdHandleInspection.BotOrDeleted
+                            } else {
+                                TdHandleInspection.Personal
+                            }
+                        }
+                        is TdApi.ChatTypeSupergroup -> {
+                            val full = sendRequestOn(c, TdApi.GetSupergroupFullInfo(chatType.supergroupId))
+                            val bio = (full as? TdApi.SupergroupFullInfo)?.description.orEmpty()
+                            TdHandleInspection.Channel(bio)
+                        }
+                        is TdApi.ChatTypeBasicGroup -> {
+                            val full = sendRequestOn(c, TdApi.GetBasicGroupFullInfo(chatType.basicGroupId))
+                            val bio = (full as? TdApi.BasicGroupFullInfo)?.description.orEmpty()
+                            TdHandleInspection.Channel(bio)
+                        }
+                        else -> TdHandleInspection.Unknown
+                    }
+                } catch (_: Throwable) {
+                    TdHandleInspection.Unknown
+                }
+            } ?: TdHandleInspection.Unknown
         }
     }
 

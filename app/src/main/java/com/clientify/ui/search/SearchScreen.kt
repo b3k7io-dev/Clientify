@@ -494,7 +494,7 @@ fun SearchScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${formatSubs(channel.subscriberCount)} · ${channel.videoCount} видео · ${formatSubs(channel.viewCount)}",
+                                            text = "${formatSubs(channel.subscriberCount)} · ${channel.videoCount} видео · ${formatSubs(channel.viewCount)}" + if (channel.linkSource.contains("ТГК")) " · ТГК" else "",
                                             style = MonoCaptionStyle,
                                             color = mutedColor,
                                             maxLines = 1,

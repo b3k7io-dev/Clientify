@@ -353,7 +353,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             logoShimmer = true,
             modifier = Modifier.align(Alignment.TopCenter),
             trailingContent = {
-                HeaderMetaPill(text = "v1.6.3")
+                HeaderMetaPill(text = "v1.6.4")
             }
         )
     }
