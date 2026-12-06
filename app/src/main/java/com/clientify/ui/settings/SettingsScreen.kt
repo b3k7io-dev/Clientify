@@ -67,6 +67,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val tgApiHash by viewModel.tgApiHash.collectAsState()
     val delayMin by viewModel.delayMin.collectAsState()
     val delayMax by viewModel.delayMax.collectAsState()
+    val batchSize by viewModel.batchSize.collectAsState()
+    val batchPauseMin by viewModel.batchPauseMin.collectAsState()
     val saved by viewModel.saved.collectAsState()
     val feedback by viewModel.feedbackMessage.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
@@ -268,6 +270,43 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                                 },
                                 isMonoNumbers = true
                             )
+                            CardDivider()
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AppTextField(
+                                    value = batchSize,
+                                    onValueChange = { viewModel.updateBatchSize(it) },
+                                    label = "В пачке (шт)",
+                                    isMono = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AppTextField(
+                                    value = batchPauseMin,
+                                    onValueChange = { viewModel.updateBatchPauseMin(it) },
+                                    label = "Пауза пачек (м)",
+                                    isMono = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            val batchPreset = when {
+                                batchSize == "3" && batchPauseMin == "5" -> "3-5"
+                                batchSize == "3" && batchPauseMin == "10" -> "3-10"
+                                batchSize == "5" && batchPauseMin == "5" -> "5-5"
+                                else -> ""
+                            }
+                            SegmentedControl(
+                                options = listOf("3-5" to "3 / 5м", "3-10" to "3 / 10м", "5-5" to "5 / 5м"),
+                                selected = batchPreset,
+                                onSelect = { key ->
+                                    val (sz, mn) = when (key) {
+                                        "3-10" -> 3 to 10
+                                        "5-5" -> 5 to 5
+                                        else -> 3 to 5
+                                    }
+                                    viewModel.updateBatchSize(sz.toString())
+                                    viewModel.updateBatchPauseMin(mn.toString())
+                                },
+                                isMonoNumbers = true
+                            )
                         }
                     }
                 }
@@ -353,7 +392,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             logoShimmer = true,
             modifier = Modifier.align(Alignment.TopCenter),
             trailingContent = {
-                HeaderMetaPill(text = "v1.6.4")
+                HeaderMetaPill(text = "v1.6.5")
             }
         )
     }

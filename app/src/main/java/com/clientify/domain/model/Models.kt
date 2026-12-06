@@ -109,5 +109,11 @@ data class CampaignProgress(
     val currentContact: String? = null,
     val delayRemainingSec: Int = 0,
     val floodWaitSec: Int = 0,
+    val batchSize: Int = 3,
+    val batchPauseMin: Int = 5,
+    val currentBatch: Int = 0,
+    val totalBatches: Int = 0,
+    val sentInBatch: Int = 0,
+    val batchCooldownSec: Int = 0,
     val lastMessage: String = ""
 )

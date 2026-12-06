@@ -36,6 +36,8 @@ class PreferencesManager(private val context: Context) {
         // Outreach campaign settings
         val DELAY_MIN_SEC = intPreferencesKey("delay_min_sec")
         val DELAY_MAX_SEC = intPreferencesKey("delay_max_sec")
+        val BATCH_SIZE = intPreferencesKey("batch_size")
+        val BATCH_PAUSE_MIN = intPreferencesKey("batch_pause_min")
         val DEFAULT_TEMPLATE_ID = longPreferencesKey("default_template_id")
         val DEFAULT_TEMPLATES_SEEDED = booleanPreferencesKey("default_templates_seeded")
 
@@ -55,6 +57,8 @@ class PreferencesManager(private val context: Context) {
     }
     val delayMinSec: Flow<Int> = context.dataStore.data.map { it[DELAY_MIN_SEC] ?: 20 }
     val delayMaxSec: Flow<Int> = context.dataStore.data.map { it[DELAY_MAX_SEC] ?: 30 }
+    val batchSize: Flow<Int> = context.dataStore.data.map { it[BATCH_SIZE] ?: 3 }
+    val batchPauseMin: Flow<Int> = context.dataStore.data.map { it[BATCH_PAUSE_MIN] ?: 5 }
     val defaultTemplateId: Flow<Long> = context.dataStore.data.map { it[DEFAULT_TEMPLATE_ID] ?: -1L }
     val defaultTemplatesSeeded: Flow<Boolean> = context.dataStore.data.map { it[DEFAULT_TEMPLATES_SEEDED] ?: false }
 
@@ -124,6 +128,15 @@ class PreferencesManager(private val context: Context) {
         context.dataStore.edit {
             it[DELAY_MIN_SEC] = safeMin
             it[DELAY_MAX_SEC] = safeMax
+        }
+    }
+
+    suspend fun setBatchPacing(batchSize: Int, pauseMinutes: Int) {
+        val safeSize = batchSize.coerceIn(1, 20)
+        val safePause = pauseMinutes.coerceIn(0, 60)
+        context.dataStore.edit {
+            it[BATCH_SIZE] = safeSize
+            it[BATCH_PAUSE_MIN] = safePause
         }
     }
 

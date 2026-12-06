@@ -6,8 +6,8 @@ import com.clientify.data.db.ContactDao
 import com.clientify.data.db.OutreachLogDao
 import com.clientify.data.db.TemplateDao
 import com.clientify.data.prefs.PreferencesManager
+import com.clientify.data.telegram.OutreachCampaignManager
 import com.clientify.data.telegram.TdLibManager
-import com.clientify.data.telegram.TdSendResult
 import com.clientify.data.util.TelegramLinkExtractor
 import com.clientify.domain.model.CampaignProgress
 import com.clientify.domain.model.Contact
@@ -15,22 +15,19 @@ import com.clientify.domain.model.MessageTemplate
 import com.clientify.domain.model.OutreachLog
 import com.clientify.domain.model.TdAuthState
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import kotlin.random.Random
 
 @HiltViewModel
 class BroadcastViewModel @Inject constructor(
     private val tdLibManager: TdLibManager,
+    private val campaignManager: OutreachCampaignManager,
     private val contactDao: ContactDao,
     private val templateDao: TemplateDao,
     private val outreachLogDao: OutreachLogDao,
@@ -54,6 +51,12 @@ class BroadcastViewModel @Inject constructor(
     val delayMaxSec: StateFlow<Int> = prefs.delayMaxSec
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 30)
 
+    val batchSize: StateFlow<Int> = prefs.batchSize
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 3)
+
+    val batchPauseMin: StateFlow<Int> = prefs.batchPauseMin
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 5)
+
     private val _selectedTemplateId = MutableStateFlow<Long?>(null)
     val selectedTemplateId: StateFlow<Long?> = _selectedTemplateId.asStateFlow()
 
@@ -63,13 +66,7 @@ class BroadcastViewModel @Inject constructor(
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
 
-    private val _campaignProgress = MutableStateFlow(CampaignProgress())
-    val campaignProgress: StateFlow<CampaignProgress> = _campaignProgress.asStateFlow()
-
-    private var campaignJob: Job? = null
-
-    @Volatile
-    private var stopRequested = false
+    val campaignProgress: StateFlow<CampaignProgress> = campaignManager.campaignProgress
 
     init {
         tdLibManager.ensureInitialized()
@@ -149,7 +146,7 @@ class BroadcastViewModel @Inject constructor(
     }
 
     fun resetFailedToQueued() {
-        if (campaignJob?.isActive == true) return
+        if (campaignManager.isRunning()) return
         viewModelScope.launch {
             val all = contactDao.getAllOnce()
             var count = 0
@@ -158,15 +155,13 @@ class BroadcastViewModel @Inject constructor(
                 count++
             }
             if (count > 0) {
-                _campaignProgress.value = _campaignProgress.value.copy(
-                    lastMessage = "Ошибки возвращены в очередь: $count"
-                )
+                campaignManager.updateIdleStatus("Ошибки возвращены в очередь: $count")
             }
         }
     }
 
     fun resetAllToQueued() {
-        if (campaignJob?.isActive == true) return
+        if (campaignManager.isRunning()) return
         viewModelScope.launch {
             val all = contactDao.getAllOnce()
             val tgTargets = all.filter {
@@ -175,18 +170,17 @@ class BroadcastViewModel @Inject constructor(
                     it.status != "queued"
             }
             tgTargets.forEach { contactDao.updateStatus(it.id, "queued", null) }
-            _campaignProgress.value = CampaignProgress(
-                lastMessage = if (tgTargets.isNotEmpty()) {
-                    "В очередь возвращено: ${tgTargets.size}"
-                } else {
-                    "Все контакты уже в очереди"
-                }
-            )
+            val msg = if (tgTargets.isNotEmpty()) {
+                "В очередь возвращено: ${tgTargets.size}"
+            } else {
+                "Все контакты уже в очереди"
+            }
+            campaignManager.updateIdleStatus(msg, resetCounters = true)
         }
     }
 
     fun toggleContactQueueStatus(contact: Contact) {
-        if (campaignJob?.isActive == true) return
+        if (campaignManager.isRunning()) return
         viewModelScope.launch {
             val nextStatus = if (contact.status == "queued") "skipped" else "queued"
             contactDao.updateStatus(contact.id, nextStatus, null)
@@ -198,248 +192,14 @@ class BroadcastViewModel @Inject constructor(
     }
 
     fun startCampaign() {
-        if (campaignJob?.isActive == true) return
-        if (authState.value !is TdAuthState.Ready) {
-            _campaignProgress.value = _campaignProgress.value.copy(
-                lastMessage = "Сначала авторизуйтесь в Telegram"
-            )
-            return
-        }
-        campaignJob = viewModelScope.launch {
-            runCampaignInternal()
-        }
+        campaignManager.startCampaign(_selectedTemplateId.value)
     }
 
     fun requeueAllAndStart() {
-        if (campaignJob?.isActive == true) return
-        if (authState.value !is TdAuthState.Ready) {
-            _campaignProgress.value = _campaignProgress.value.copy(
-                lastMessage = "Сначала авторизуйтесь в Telegram"
-            )
-            return
-        }
-        campaignJob = viewModelScope.launch {
-            val all = contactDao.getAllOnce()
-            all.filter {
-                it.contactType.equals("telegram", ignoreCase = true) &&
-                    TelegramLinkExtractor.normalizeUsername(it.contactValue) != null &&
-                    it.status != "queued"
-            }.forEach { contact ->
-                contactDao.updateStatus(contact.id, "queued", null)
-            }
-            runCampaignInternal()
-        }
-    }
-
-    private suspend fun runCampaignInternal() {
-        val allTemplates = templateDao.getAllOnce()
-        val tpl = allTemplates.find { it.id == _selectedTemplateId.value } ?: allTemplates.firstOrNull()
-        if (tpl == null) {
-            _campaignProgress.value = _campaignProgress.value.copy(
-                lastMessage = "Создайте хотя бы один шаблон во вкладке Лиды"
-            )
-            campaignJob = null
-            return
-        }
-        val queue = contactDao.getAllOnce().filter {
-            it.status == "queued" &&
-                it.contactType.equals("telegram", ignoreCase = true) &&
-                TelegramLinkExtractor.normalizeUsername(it.contactValue) != null
-        }
-        if (queue.isEmpty()) {
-            _campaignProgress.value = _campaignProgress.value.copy(
-                lastMessage = "В очереди нет контактов со статусом «Очередь»"
-            )
-            campaignJob = null
-            return
-        }
-
-        val minDelay = prefs.delayMinSec.first().coerceIn(5, 180)
-        val maxDelay = prefs.delayMaxSec.first().coerceIn(minDelay, 300)
-        stopRequested = false
-        var sent = 0
-        var failed = 0
-        var fatalErr: String? = null
-
-        _campaignProgress.value = CampaignProgress(
-            running = true,
-            total = queue.size,
-            processed = 0,
-            sentCount = 0,
-            failedCount = 0,
-            lastMessage = "Старт рассылки: ${queue.size} получателей"
-        )
-
-        try {
-            for ((index, contact) in queue.withIndex()) {
-                if (stopRequested) {
-                    _campaignProgress.value = _campaignProgress.value.copy(
-                        lastMessage = "Рассылка остановлена пользователем"
-                    )
-                    break
-                }
-                val handle = TelegramLinkExtractor.formatHandle(contact.contactValue)
-                _campaignProgress.value = _campaignProgress.value.copy(
-                    currentContact = handle,
-                    lastMessage = "Отправка $handle (${index + 1}/${queue.size})..."
-                )
-                val renderedBody = renderTemplate(tpl.body, contact)
-                var result = tdLibManager.sendToPersonalUsername(contact.contactValue, renderedBody)
-
-                if (result is TdSendResult.FloodWait) {
-                    val waitSec = (result.seconds + 2).coerceIn(5, 300)
-                    for (rem in waitSec downTo 1) {
-                        if (stopRequested) break
-                        _campaignProgress.value = _campaignProgress.value.copy(
-                            floodWaitSec = rem,
-                            lastMessage = "FloodWait от Telegram: пауза $rem сек..."
-                        )
-                        delay(1000L)
-                    }
-                    _campaignProgress.value = _campaignProgress.value.copy(floodWaitSec = 0)
-                    if (!stopRequested) {
-                        result = tdLibManager.sendToPersonalUsername(contact.contactValue, renderedBody)
-                    }
-                }
-
-                val now = System.currentTimeMillis()
-                when (result) {
-                    is TdSendResult.Sent -> {
-                        sent++
-                        contactDao.updateStatus(contact.id, "sent", now)
-                        outreachLogDao.insert(
-                            OutreachLog(
-                                contactId = contact.id,
-                                channelTitle = contact.channelTitle,
-                                contactValue = handle,
-                                templateName = tpl.name,
-                                status = "sent",
-                                detail = result.detail,
-                                timestamp = now
-                            )
-                        )
-                        _campaignProgress.value = _campaignProgress.value.copy(
-                            processed = index + 1,
-                            sentCount = sent,
-                            lastMessage = "Отправлено $handle"
-                        )
-                    }
-                    is TdSendResult.Skipped -> {
-                        failed++
-                        contactDao.updateStatus(contact.id, "skipped", null)
-                        outreachLogDao.insert(
-                            OutreachLog(
-                                contactId = contact.id,
-                                channelTitle = contact.channelTitle,
-                                contactValue = handle,
-                                templateName = tpl.name,
-                                status = "skipped",
-                                detail = result.reason,
-                                timestamp = now
-                            )
-                        )
-                        _campaignProgress.value = _campaignProgress.value.copy(
-                            processed = index + 1,
-                            failedCount = failed,
-                            lastMessage = "Пропущен $handle: ${result.reason}"
-                        )
-                    }
-                    is TdSendResult.FloodWait -> {
-                        failed++
-                        contactDao.updateStatus(contact.id, "failed", null)
-                        outreachLogDao.insert(
-                            OutreachLog(
-                                contactId = contact.id,
-                                channelTitle = contact.channelTitle,
-                                contactValue = handle,
-                                templateName = tpl.name,
-                                status = "failed",
-                                detail = "Повторный FloodWait (${result.seconds}с)",
-                                timestamp = now
-                            )
-                        )
-                        _campaignProgress.value = _campaignProgress.value.copy(
-                            processed = index + 1,
-                            failedCount = failed,
-                            lastMessage = "FloodWait не снят для $handle"
-                        )
-                    }
-                    is TdSendResult.Failed -> {
-                        failed++
-                        contactDao.updateStatus(contact.id, "failed", null)
-                        outreachLogDao.insert(
-                            OutreachLog(
-                                contactId = contact.id,
-                                channelTitle = contact.channelTitle,
-                                contactValue = handle,
-                                templateName = tpl.name,
-                                status = "failed",
-                                detail = result.error,
-                                timestamp = now
-                            )
-                        )
-                        _campaignProgress.value = _campaignProgress.value.copy(
-                            processed = index + 1,
-                            failedCount = failed,
-                            lastMessage = "Ошибка $handle: ${result.error.take(60)}"
-                        )
-                    }
-                }
-
-                if (index < queue.lastIndex && !stopRequested) {
-                    val waitSec = if (maxDelay > minDelay) {
-                        Random.nextInt(minDelay, maxDelay + 1)
-                    } else {
-                        minDelay
-                    }
-                    for (rem in waitSec downTo 1) {
-                        if (stopRequested) break
-                        _campaignProgress.value = _campaignProgress.value.copy(
-                            delayRemainingSec = rem,
-                            lastMessage = "Пауза перед следующим сообщением: $rem сек..."
-                        )
-                        delay(1000L)
-                    }
-                    _campaignProgress.value = _campaignProgress.value.copy(delayRemainingSec = 0)
-                }
-            }
-        } catch (t: Throwable) {
-            fatalErr = t.message ?: "Ошибка рассылки"
-        } finally {
-            campaignJob = null
-            _campaignProgress.value = _campaignProgress.value.copy(
-                running = false,
-                stopRequested = false,
-                currentContact = null,
-                delayRemainingSec = 0,
-                floodWaitSec = 0,
-                lastMessage = when {
-                    fatalErr != null -> "Сбой: $fatalErr · Отправлено: $sent"
-                    stopRequested -> "Остановлено · Отправлено: $sent, ошибок: $failed"
-                    else -> "Рассылка завершена · Отправлено: $sent, ошибок: $failed"
-                }
-            )
-        }
+        campaignManager.requeueAllAndStart(_selectedTemplateId.value)
     }
 
     fun stopCampaign() {
-        stopRequested = true
-        _campaignProgress.value = _campaignProgress.value.copy(
-            stopRequested = true,
-            lastMessage = "Останавливаем рассылку..."
-        )
-    }
-
-    private fun renderTemplate(body: String, contact: Contact): String {
-        val url = TelegramLinkExtractor.normalizeUsername(contact.contactValue)
-            ?.let { "https://t.me/$it" }
-            ?: contact.contactValue
-        return body
-            .replace("{title}", contact.channelTitle)
-            .replace("{{title}}", contact.channelTitle)
-            .replace("{url}", url)
-            .replace("{{url}}", url)
-            .replace("{contact}", contact.contactValue)
-            .replace("{{contact}}", contact.contactValue)
+        campaignManager.stopCampaign()
     }
 }

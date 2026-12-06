@@ -7,6 +7,7 @@ import com.clientify.data.util.MediaPrivacyHelper
 import com.clientify.data.util.TelegramLinkExtractor
 import com.clientify.domain.model.TdAuthState
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +32,7 @@ import kotlin.coroutines.resume
 sealed class TdSendResult {
     data class Sent(val detail: String) : TdSendResult()
     data class FloodWait(val seconds: Int, val message: String) : TdSendResult()
+    data class PeerFlood(val error: String) : TdSendResult()
     data class Skipped(val reason: String) : TdSendResult()
     data class Failed(val error: String) : TdSendResult()
 }
@@ -59,6 +61,17 @@ class TdLibManager @Inject constructor(
     private val inspectMutex = Mutex()
     @Volatile
     private var lastInspectAtMs: Long = 0L
+
+    private sealed class TdSendOutcome {
+        data object Succeeded : TdSendOutcome()
+        data class Failed(val code: Int, val message: String) : TdSendOutcome()
+    }
+
+    private val sendOutcomeLock = Any()
+    private val pendingSendWaiters = HashMap<String, CompletableDeferred<TdSendOutcome>>()
+    private val recentSendOutcomes = object : LinkedHashMap<String, TdSendOutcome>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TdSendOutcome>?): Boolean = size > 100
+    }
 
     fun isReady(): Boolean = client != null && _authState.value is TdAuthState.Ready
 
@@ -113,9 +126,98 @@ class TdLibManager @Inject constructor(
     }
 
     private fun handleUpdate(obj: TdApi.Object) {
-        if (obj is TdApi.UpdateAuthorizationState) {
-            onAuthStateUpdated(obj.authorizationState)
+        when (obj) {
+            is TdApi.UpdateAuthorizationState -> onAuthStateUpdated(obj.authorizationState)
+            is TdApi.UpdateMessageSendSucceeded -> {
+                val msg = obj.message
+                if (msg != null) {
+                    val key = "${msg.chatId}:${obj.oldMessageId}"
+                    resolvePendingSend(key, TdSendOutcome.Succeeded)
+                }
+            }
+            is TdApi.UpdateMessageSendFailed -> {
+                val msg = obj.message
+                if (msg != null) {
+                    val key = "${msg.chatId}:${obj.oldMessageId}"
+                    val code = obj.error?.code ?: 0
+                    val errMsg = obj.error?.message.orEmpty()
+                    resolvePendingSend(key, TdSendOutcome.Failed(code, errMsg))
+                }
+            }
+            is TdApi.UpdateDeleteMessages -> {
+                if (obj.isPermanent && !obj.fromCache && obj.messageIds != null) {
+                    for (mid in obj.messageIds) {
+                        val key = "${obj.chatId}:$mid"
+                        val hasWaiter = synchronized(sendOutcomeLock) { key in pendingSendWaiters }
+                        if (hasWaiter) {
+                            resolvePendingSend(key, TdSendOutcome.Failed(400, "Сообщение отклонено сервером Telegram"))
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    private fun resolvePendingSend(key: String, outcome: TdSendOutcome) {
+        val waiter = synchronized(sendOutcomeLock) {
+            val w = pendingSendWaiters.remove(key)
+            if (w == null) {
+                recentSendOutcomes[key] = outcome
+            }
+            w
+        }
+        waiter?.complete(outcome)
+    }
+
+    private suspend fun awaitMessageDelivery(chatId: Long, tempMessageId: Long, username: String): TdSendResult {
+        val key = "$chatId:$tempMessageId"
+        val (alreadyOutcome, deferred) = synchronized(sendOutcomeLock) {
+            val cached = recentSendOutcomes.remove(key)
+            if (cached != null) {
+                cached to null
+            } else {
+                val d = CompletableDeferred<TdSendOutcome>()
+                pendingSendWaiters[key] = d
+                null to d
+            }
+        }
+        val outcome = alreadyOutcome ?: try {
+            withTimeoutOrNull(18_000L) { deferred!!.await() }
+        } finally {
+            synchronized(sendOutcomeLock) { pendingSendWaiters.remove(key) }
+        }
+
+        return when (outcome) {
+            is TdSendOutcome.Succeeded -> TdSendResult.Sent("Отправлено @$username")
+            is TdSendOutcome.Failed -> mapSendFailure(outcome.code, outcome.message)
+            null -> TdSendResult.Failed("Нет подтверждения доставки от Telegram (таймаут 18с)")
+        }
+    }
+
+    private fun mapSendFailure(code: Int, rawMessage: String): TdSendResult {
+        val msg = rawMessage.trim()
+        val floodSec = parseFloodWaitSeconds(TdApi.Error(code, msg))
+        if (floodSec != null) {
+            return TdSendResult.FloodWait(floodSec, msg.ifBlank { "FLOOD_WAIT_$floodSec" })
+        }
+        if (msg.contains("PEER_FLOOD", ignoreCase = true) ||
+            msg.contains("mutual contacts", ignoreCase = true) ||
+            msg.contains("spam", ignoreCase = true) ||
+            (msg.contains("too many requests", ignoreCase = true) && code == 400)
+        ) {
+            return TdSendResult.PeerFlood(
+                "Анти-спам Telegram (PEER_FLOOD): временно нельзя писать неконтактам"
+            )
+        }
+        if (msg.contains("USER_PRIVACY_RESTRICTED", ignoreCase = true) ||
+            msg.contains("USER_IS_BLOCKED", ignoreCase = true) ||
+            msg.contains("INPUT_USER_DEACTIVATED", ignoreCase = true) ||
+            msg.contains("CHAT_WRITE_FORBIDDEN", ignoreCase = true) ||
+            msg.contains("ALLOW_PAYMENT_REQUIRED", ignoreCase = true)
+        ) {
+            return TdSendResult.Skipped("Пользователь ограничил входящие или принимает платные сообщения")
+        }
+        return TdSendResult.Failed(msg.ifBlank { "Ошибка доставки Telegram ($code)" })
     }
 
     private fun onAuthStateUpdated(state: TdApi.AuthorizationState) {
@@ -328,6 +430,9 @@ class TdLibManager @Inject constructor(
             if (searchResp is TdApi.Error) {
                 val floodSec = parseFloodWaitSeconds(searchResp)
                 if (floodSec != null) return TdSendResult.FloodWait(floodSec, searchResp.message ?: "FLOOD_WAIT")
+                if ((searchResp.message ?: "").contains("PEER_FLOOD", ignoreCase = true)) {
+                    return TdSendResult.PeerFlood("Анти-спам Telegram (PEER_FLOOD): временно нельзя писать неконтактам")
+                }
                 return TdSendResult.Failed("Пользователь @$username не найден: ${searchResp.message ?: "ошибка"}")
             }
             if (searchResp !is TdApi.Chat) {
@@ -361,15 +466,24 @@ class TdLibManager @Inject constructor(
             }
 
             when (val sendResp = sendRequestOn(c, sendReq)) {
-                is TdApi.Error -> {
-                    val floodSec = parseFloodWaitSeconds(sendResp)
-                    if (floodSec != null) {
-                        TdSendResult.FloodWait(floodSec, sendResp.message ?: "FLOOD_WAIT")
-                    } else {
-                        TdSendResult.Failed(sendResp.message ?: "Ошибка отправки")
+                is TdApi.Error -> mapSendFailure(sendResp.code, sendResp.message.orEmpty())
+                is TdApi.Message -> {
+                    when (val st = sendResp.sendingState) {
+                        null -> TdSendResult.Sent("Отправлено @$username")
+                        is TdApi.MessageSendingStateFailed -> {
+                            if (st.requiredPaidMessageStarCount > 0) {
+                                TdSendResult.Skipped("У @$username включены платные сообщения")
+                            } else {
+                                mapSendFailure(st.error?.code ?: 0, st.error?.message.orEmpty())
+                            }
+                        }
+                        is TdApi.MessageSendingStatePending -> {
+                            awaitMessageDelivery(sendResp.chatId, sendResp.id, username)
+                        }
+                        else -> awaitMessageDelivery(sendResp.chatId, sendResp.id, username)
                     }
                 }
-                else -> TdSendResult.Sent("Отправлено @$username")
+                else -> TdSendResult.Failed("Неожиданный ответ TDLib при отправке")
             }
         } catch (t: Throwable) {
             TdSendResult.Failed(t.message ?: "Сбой отправки через TDLib")

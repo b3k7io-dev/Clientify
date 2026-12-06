@@ -57,8 +57,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.luminance
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,6 +116,21 @@ fun BroadcastScreen(
     val progress by viewModel.campaignProgress.collectAsState()
     val delayMin by viewModel.delayMinSec.collectAsState()
     val delayMax by viewModel.delayMaxSec.collectAsState()
+    val batchSize by viewModel.batchSize.collectAsState()
+    val batchPauseMin by viewModel.batchPauseMin.collectAsState()
+
+    val context = LocalContext.current
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { }
+    )
+    val ensureNotifPermission = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     val haptic = LocalHapticFeedback.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -179,7 +201,7 @@ fun BroadcastScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Очередь: ${queuedContacts.size} · Всего: ${tgContacts.size}",
+                                    text = "Очередь: ${queuedContacts.size}/${tgContacts.size} · По $batchSize · ${batchPauseMin}м",
                                     style = MonoCaptionStyle,
                                     color = secColor
                                 )
@@ -265,7 +287,11 @@ fun BroadcastScreen(
                                         color = secColor
                                     )
                                     Text(
-                                        text = "${progress.processed}/${progress.total}",
+                                        text = if (progress.running && progress.totalBatches > 0) {
+                                            "Пачка ${progress.currentBatch}/${progress.totalBatches} · ${progress.processed}/${progress.total}"
+                                        } else {
+                                            "${progress.processed}/${progress.total}"
+                                        },
                                         style = MonoCaptionStyle,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -296,6 +322,7 @@ fun BroadcastScreen(
                                         text = "Запустить (${queuedContacts.size})",
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            ensureNotifPermission()
                                             viewModel.startCampaign()
                                         },
                                         enabled = authState is TdAuthState.Ready && templates.isNotEmpty(),
@@ -307,6 +334,7 @@ fun BroadcastScreen(
                                         text = "Повторить рассылку (${tgContacts.size})",
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            ensureNotifPermission()
                                             viewModel.requeueAllAndStart()
                                         },
                                         enabled = authState is TdAuthState.Ready && templates.isNotEmpty(),
@@ -468,7 +496,7 @@ fun BroadcastScreen(
             modifier = Modifier.align(Alignment.TopCenter),
             trailingContent = {
                 HeaderMetaPill(
-                    text = "${delayMin}–${delayMax}с",
+                    text = "${batchSize}/${batchPauseMin}м · ${delayMin}–${delayMax}с",
                     dotColor = if (authState is TdAuthState.Ready) primary else mutedColor
                 )
             }

@@ -52,6 +52,12 @@ class SettingsViewModel @Inject constructor(
     private val _delayMax = MutableStateFlow("30")
     val delayMax: StateFlow<String> = _delayMax.asStateFlow()
 
+    private val _batchSize = MutableStateFlow("3")
+    val batchSize: StateFlow<String> = _batchSize.asStateFlow()
+
+    private val _batchPauseMin = MutableStateFlow("5")
+    val batchPauseMin: StateFlow<String> = _batchPauseMin.asStateFlow()
+
     val defaultTemplateId: StateFlow<Long> = prefs.defaultTemplateId
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), -1L)
 
@@ -76,6 +82,8 @@ class SettingsViewModel @Inject constructor(
             _tgApiHash.value = prefs.telegramApiHash.first()
             _delayMin.value = prefs.delayMinSec.first().toString()
             _delayMax.value = prefs.delayMaxSec.first().toString()
+            _batchSize.value = prefs.batchSize.first().toString()
+            _batchPauseMin.value = prefs.batchPauseMin.first().toString()
         }
     }
 
@@ -120,6 +128,14 @@ class SettingsViewModel @Inject constructor(
         _delayMax.value = v.filter { it.isDigit() }
     }
 
+    fun updateBatchSize(v: String) {
+        _batchSize.value = v.filter { it.isDigit() }
+    }
+
+    fun updateBatchPauseMin(v: String) {
+        _batchPauseMin.value = v.filter { it.isDigit() }
+    }
+
     fun saveAllSettings() {
         viewModelScope.launch {
             prefs.setYoutubeApiKey(_apiKey.value)
@@ -136,6 +152,12 @@ class SettingsViewModel @Inject constructor(
             _delayMin.value = minD.toString()
             _delayMax.value = maxD.toString()
             prefs.setBroadcastDelays(minD, maxD)
+
+            val bSize = (_batchSize.value.toIntOrNull() ?: 3).coerceIn(1, 20)
+            val bPause = (_batchPauseMin.value.toIntOrNull() ?: 5).coerceIn(0, 60)
+            _batchSize.value = bSize.toString()
+            _batchPauseMin.value = bPause.toString()
+            prefs.setBatchPacing(bSize, bPause)
 
             _saved.value = true
             _feedbackMessage.value = "Все настройки сохранены"
